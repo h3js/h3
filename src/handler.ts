@@ -16,7 +16,12 @@ import type {
 } from "./types/handler.ts";
 import type { StandardSchemaV1, InferOutput } from "./utils/internal/standard-schema.ts";
 import { NoHandler, type H3Core } from "./h3.ts";
-import { validatedRequest, validatedURL, type OnValidateError } from "./utils/internal/validate.ts";
+import {
+  validateHeaders,
+  validatedRequest,
+  validateQuery,
+  type OnValidateError,
+} from "./utils/internal/validate.ts";
 
 // --- event handler ---
 
@@ -152,9 +157,19 @@ export function defineValidatedHandler(
   return defineHandler({
     ...def,
     handler: async function _validatedHandler(event) {
-      // `H3Event.req` is readonly to users; the validated request replaces it here.
-      (event as HTTPEvent).req = await validatedRequest(event.req, def.validate!);
-      event.url = await validatedURL(event.url, def.validate!);
+      const validate = def.validate!;
+      if (validate.headers) {
+        const pending = validateHeaders(event.req, validate.headers, validate.onError);
+        if (pending) await pending;
+      }
+      if (validate.body) {
+        // `H3Event.req` is readonly to users; the validated request replaces it here.
+        (event as HTTPEvent).req = validatedRequest(event.req, validate);
+      }
+      if (validate.query) {
+        const pending = validateQuery(event.url, validate.query, validate.onError);
+        if (pending) await pending;
+      }
 
       return def.handler(event);
     },
