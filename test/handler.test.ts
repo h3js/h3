@@ -5,6 +5,8 @@ import {
   dynamicEventHandler,
   defineLazyEventHandler,
   defineValidatedHandler,
+  getRouterParams,
+  H3,
 } from "../src/index.ts";
 import type { ValidateIssues } from "../src/utils/internal/validate.ts";
 
@@ -488,6 +490,160 @@ describe("handler.ts", () => {
         expect(res.status).toBe(400);
         expect(await res.json()).toMatchObject({
           data: { issues: [{ path: ["name"], message: "Name is banned" }] },
+        });
+      });
+    });
+
+    describe("params validation", () => {
+      const paramsHandler = defineValidatedHandler({
+        validate: {
+          params: z.object({
+            id: z.string().min(3),
+            role: z.string().default("user"),
+          }),
+        },
+        handler: (event) => getRouterParams(event),
+      });
+
+      it("valid params, validated output written back to context", async () => {
+        const app = new H3().get("/users/:id", paramsHandler);
+        const res = await app.request("/users/123");
+        expect(res.status).toBe(200);
+        // the `role` default proves the validated output lands in context.params
+        expect(await res.json()).toMatchObject({ id: "123", role: "user" });
+      });
+
+      it("invalid params", async () => {
+        const app = new H3().get("/users/:id", paramsHandler);
+        const res = await app.request("/users/1");
+        expect(res.status).toBe(400);
+        expect(await res.json()).toMatchObject({
+          data: { issues: [{ path: ["id"] }] },
+        });
+      });
+
+      // The schema output replaces `context.params` entirely: params it strips
+      // are intentionally dropped so non-validated data never leaks through.
+      it("drops router params stripped by the schema", async () => {
+        const partialHandler = defineValidatedHandler({
+          validate: {
+            params: z.object({ id: z.string().min(3) }),
+          },
+          handler: (event) => getRouterParams(event),
+        });
+        const app = new H3().get("/users/:id/posts/:postId", partialHandler);
+        const res = await app.request("/users/123/posts/456");
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ id: "123" });
+      });
+
+      it("keeps extra router params with a loose schema", async () => {
+        const looseHandler = defineValidatedHandler({
+          validate: {
+            params: z.looseObject({ id: z.string().min(3) }),
+          },
+          handler: (event) => getRouterParams(event),
+        });
+        const app = new H3().get("/users/:id/posts/:postId", looseHandler);
+        const res = await app.request("/users/123/posts/456");
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ id: "123", postId: "456" });
+      });
+
+      describe("decode", () => {
+        const decodeHandler = defineValidatedHandler({
+          validate: {
+            params: z.object({ name: z.literal("foo bar") }),
+            decodeParams: true,
+          },
+          handler: (event) => getRouterParams(event),
+        });
+        const noDecodeHandler = defineValidatedHandler({
+          validate: { params: z.object({ name: z.literal("foo bar") }) },
+          handler: (event) => getRouterParams(event),
+        });
+
+        it("decodes params before validation with decodeParams", async () => {
+          const app = new H3().get("/files/:name", decodeHandler);
+          const res = await app.request("/files/foo%20bar");
+          expect(res.status).toBe(200);
+          expect(await res.json()).toMatchObject({ name: "foo bar" });
+        });
+
+        it("leaves params encoded by default", async () => {
+          const app = new H3().get("/files/:name", noDecodeHandler);
+          const res = await app.request("/files/foo%20bar");
+          expect(res.status).toBe(400);
+        });
+
+        it("decodes once and preserves encoded separators", async () => {
+          const app = new H3().get(
+            "/files/:name",
+            defineValidatedHandler({
+              validate: { params: z.object({ name: z.string() }), decodeParams: true },
+              handler: (event) => getRouterParams(event),
+            }),
+          );
+          const res = await app.request("/files/a%2Fb%5Cc%2520d");
+          expect(await res.json()).toEqual({ name: "a%2Fb%5Cc%20d" });
+        });
+
+        // Regression: after a coercing schema, `context.params` may hold
+        // non-strings — caller-side decode must skip them, not crash.
+        it("decode:true after coercion skips non-string values", async () => {
+          const coerceHandler = defineValidatedHandler({
+            validate: { params: z.object({ id: z.coerce.number() }) },
+            handler: (event) => getRouterParams(event, { decode: true }),
+          });
+          const app = new H3().get("/n/:id", coerceHandler);
+          const res = await app.request("/n/42");
+          expect(res.status).toBe(200);
+          expect(await res.json()).toEqual({ id: 42 });
+        });
+      });
+
+      describe("async", () => {
+        const headerSpy = vi.fn(async (token: string) => token.length >= 3);
+        const asyncParamsHandler = defineValidatedHandler({
+          validate: {
+            params: z.object({
+              id: z.string().refine(async (id) => id.length >= 3, "Id too short"),
+            }),
+            headers: z.object({
+              "x-token": z.string().refine(headerSpy, "Token too short"),
+            }),
+          },
+          handler: async () => "ok",
+        });
+
+        it("validates headers after async params pass", async () => {
+          headerSpy.mockClear();
+          const app = new H3().get("/users/:id", asyncParamsHandler);
+          const res = await app.request("/users/123", { headers: { "x-token": "abc" } });
+          expect(res.status).toBe(200);
+          expect(headerSpy).toHaveBeenCalled();
+        });
+
+        it("validates async params", async () => {
+          headerSpy.mockClear();
+          const app = new H3().get("/users/:id", asyncParamsHandler);
+          const res = await app.request("/users/1", { headers: { "x-token": "abc" } });
+          expect(res.status).toBe(400);
+          expect(await res.json()).toMatchObject({
+            data: { issues: [{ path: ["id"], message: "Id too short" }] },
+          });
+        });
+
+        it("short-circuits header validation when params fail", async () => {
+          headerSpy.mockClear();
+          const app = new H3().get("/users/:id", asyncParamsHandler);
+          // header would also be invalid, yet params validation runs first
+          const res = await app.request("/users/1", { headers: { "x-token": "ab" } });
+          expect(res.status).toBe(400);
+          expect(await res.json()).toMatchObject({
+            data: { issues: [{ path: ["id"], message: "Id too short" }] },
+          });
+          expect(headerSpy).not.toHaveBeenCalled();
         });
       });
     });

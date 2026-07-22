@@ -13,6 +13,8 @@ import { describe, it, expectTypeOf } from "vitest";
 import {
   defineHandler,
   getQuery,
+  getRouterParam,
+  getRouterParams,
   readBody,
   readValidatedBody,
   getValidatedQuery,
@@ -105,11 +107,25 @@ describe("types", () => {
           query: z.object({
             search: z.string().optional(),
           }),
+          params: z.object({
+            userId: z.string(),
+            id: z.coerce.number(),
+          }),
         },
         async handler(event) {
           const query = getQuery(event);
           expectTypeOf(query.search).not.toBeAny();
           expectTypeOf(query.search).toEqualTypeOf<string | undefined>();
+
+          expectTypeOf(event.context.params).toEqualTypeOf<{ userId: string; id: number }>();
+          expectTypeOf(event.context.clientAddress).toEqualTypeOf<string | undefined>();
+          expectTypeOf(getRouterParams(event)).toEqualTypeOf<{ userId: string; id: number }>();
+          expectTypeOf(getRouterParam(event, "id")).toEqualTypeOf<number | undefined>();
+          const takesRawParams = (_params: { id: string }) => {};
+          // @ts-expect-error Contextual typing cannot turn a coerced ID back into a string.
+          takesRawParams(getRouterParams(event));
+          // @ts-expect-error The schema does not expose a slug.
+          getRouterParam(event, "slug");
 
           // TODO:
           // type PossibleParams = Parameters<typeof event.url.searchParams.get>[0]
@@ -142,6 +158,37 @@ describe("types", () => {
       expectTypeOf<Req["body"]>().toEqualTypeOf<{ title: string; count: number }>();
       expectTypeOf<Req["query"]>().toEqualTypeOf<{ page?: string | undefined }>();
       expectTypeOf<Req["headers"]>().toEqualTypeOf<{ "x-thing": string }>();
+    });
+
+    it("infers the response from coerced params without requiring them at registration", () => {
+      const handler = defineValidatedHandler({
+        validate: { params: z.object({ id: z.coerce.number() }) },
+        handler: (event) => event.context.params.id,
+      });
+      expectTypeOf<ReturnType<typeof handler>>().toEqualTypeOf<Promise<number>>();
+      new H3().get("/users/:id", handler);
+    });
+
+    it("does not assume optional params validation ran", () => {
+      const schema = z.object({ id: z.coerce.number() });
+      const validate: { params?: typeof schema } = {};
+      defineValidatedHandler({
+        validate,
+        handler(event) {
+          expectTypeOf(event.context.params?.id).toEqualTypeOf<string | number | undefined>();
+        },
+      });
+    });
+
+    it("keeps raw params optional without a params schema", () => {
+      defineValidatedHandler({
+        validate: { query: z.object({}) },
+        handler(event) {
+          expectTypeOf(event.context.params).toEqualTypeOf<Record<string, string> | undefined>();
+          expectTypeOf(getRouterParams(event)).toEqualTypeOf<Record<string, string>>();
+          expectTypeOf(getRouterParam(event, "id")).toEqualTypeOf<string | undefined>();
+        },
+      });
     });
 
     it("keeps array query values", () => {
@@ -215,6 +262,31 @@ describe("types", () => {
   describe("defineRoute", () => {
     it("keeps the bare RouteDefinition handler untyped", () => {
       expectTypeOf<RouteDefinition["handler"]>().toEqualTypeOf<EventHandler>();
+    });
+
+    it("infers params from the route schema", () => {
+      defineRoute({
+        method: "GET",
+        route: "/users/:id",
+        validate: { params: z.object({ id: z.coerce.number() }) },
+        handler(event) {
+          expectTypeOf(event.context.params.id).toEqualTypeOf<number>();
+          expectTypeOf(getRouterParams(event)).toEqualTypeOf<{ id: number }>();
+        },
+      });
+    });
+
+    it("does not assume an optional route validation config ran", () => {
+      const schema = z.object({ id: z.coerce.number() });
+      const options: { validate?: { params: typeof schema } } = {};
+      defineRoute({
+        ...options,
+        method: "GET",
+        route: "/users/:id",
+        handler(event) {
+          expectTypeOf(event.context.params?.id).toEqualTypeOf<string | number | undefined>();
+        },
+      });
     });
 
     it("types the handler event from validation schemas", () => {
