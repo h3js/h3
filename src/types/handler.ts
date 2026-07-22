@@ -20,8 +20,9 @@ export type ResolvedRequest<TRequest extends EventHandlerRequest> = 0 extends 1 
 export interface EventHandler<
   TRequest extends EventHandlerRequest = EventHandlerRequest,
   TResponse extends EventHandlerResponse = EventHandlerResponse,
+  TContext extends object = {},
 > {
-  (event: H3Event<TRequest>): TResponse;
+  (event: H3Event<TRequest, TContext>): TResponse;
   meta?: H3RouteMeta;
 }
 
