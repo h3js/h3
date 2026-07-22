@@ -57,6 +57,8 @@ export function defineHandler(input: EventHandler | EventHandlerObject): EventHa
   return Object.assign(eventHandler, input, composed && { fetch: eventHandler.fetch });
 }
 
+// Headers and URL search params store strings. Route params keep the schema's
+// output in context, including coerced values such as numbers.
 type StringHeaders<T> = {
   [K in keyof T]: Extract<T[K], string>;
 };
@@ -103,6 +105,7 @@ export type ValidateOptions<
   body?: TRequestBody;
   headers?: TRequestHeaders;
   query?: TRequestQuery;
+  /** Decode string params once before validation. Encoded path separators stay encoded. */
   decodeParams?: boolean;
   onError?: OnValidateError;
 } & (undefined extends TParams ? { params?: TParams } : { params: TParams });
@@ -122,6 +125,21 @@ type ValidatedHandlerDef<
 };
 
 /**
+ * Define an event handler with Standard Schema validation for route `params`,
+ * `headers`, `query`, and the request `body`.
+ *
+ * H3 validates params, headers, and query in that order. If a step fails, H3
+ * skips the remaining steps and the handler. Body validation stays lazy and
+ * runs only when the handler calls `event.req.json()`.
+ *
+ * The schema output replaces `event.context.params`. Keys the schema strips
+ * disappear, and coerced values keep their new types. Later middleware,
+ * response hooks, and calls to {@link getRouterParams} see the same output.
+ *
+ * Set `validate.decodeParams: true` to decode string params before validation.
+ * As with `getRouterParams(event, { decode: true })`, encoded path separators
+ * stay encoded. Do not decode these values again.
+ *
  * @experimental defineValidatedHandler is an experimental feature and API may change.
  */
 export function defineValidatedHandler<
