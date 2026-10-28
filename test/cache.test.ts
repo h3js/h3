@@ -3,6 +3,7 @@ import {
   HTTPError,
   defineHandler,
   handleCacheHeaders,
+  setServerTiming,
   toResponse,
   withCacheIsolation,
 } from "../src/index.ts";
@@ -222,6 +223,26 @@ describeMatrix("withCacheIsolation", (t, { it, expect }) => {
 
     expect(fromResponse.headers.get("server-timing")).toBe("db;dur=2, mw;dur=1");
     expect(fromValue.headers.get("server-timing")).toBe("mw;dur=1, db;dur=2");
+  });
+
+  it("does not replay a handler's `Server-Timing` from the cache", async () => {
+    const cached = createCached((event) => {
+      setServerTiming(event, "handler", { dur: 2 });
+      return "hello";
+    });
+    t.app.use((event) => {
+      setServerTiming(event, "mw", { dur: 1 });
+    });
+    t.app.get(
+      "/cached",
+      defineHandler((event) => cached(event)),
+    );
+
+    const miss = await t.fetch("/cached");
+    expect(miss.headers.get("server-timing")).toBe("handler;dur=2, mw;dur=1");
+    // The handler's metrics describe the request that filled the entry.
+    const hit = await t.fetch("/cached");
+    expect(hit.headers.get("server-timing")).toBe("mw;dur=1");
   });
 
   it("restores staged headers when the handler throws", async () => {
