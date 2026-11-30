@@ -456,4 +456,26 @@ describeMatrix("errors", (t, { it, expect, describe }) => {
     const res = await t.fetch("/");
     expect(res.status).toBe(418);
   });
+
+  it("merges errHeaders Vary with HTTPError's own Vary", async () => {
+    t.app.use((event) => {
+      event.res.headers.set("vary", "Accept-Encoding");
+      event.res.errHeaders.set("vary", "Origin, cookie");
+    });
+    t.app.get("/err", () => {
+      throw new HTTPError({ status: 401, headers: { Vary: "Cookie, Accept-Language" } });
+    });
+    t.app.get("/star", (event) => {
+      event.res.errHeaders.set("vary", "*");
+      throw new HTTPError({ status: 401, headers: { Vary: "Cookie" } });
+    });
+
+    const res = await t.fetch("/err");
+    expect(res.status).toBe(401);
+    expect(res.headers.get("vary")).toBe("Cookie, Accept-Language, Origin");
+
+    const starRes = await t.fetch("/star");
+    expect(starRes.status).toBe(401);
+    expect(starRes.headers.get("vary")).toBe("*");
+  });
 });
