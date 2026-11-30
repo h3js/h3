@@ -34,11 +34,18 @@ export function requestWithURL(req: ServerRequest, url: string): ServerRequest {
       // Never memoize `bodyUsed`: it flips when the body is consumed.
       if (prop === "bodyUsed") return value;
       // Methods are bound so they run against the real request (private field
-      // brand checks), but `constructor` has to keep its identity for
-      // `req.constructor === Request` style duck-typing.
-      cache[prop] =
-        typeof value === "function" && prop !== "constructor" ? value.bind(target) : value;
-      return cache[prop];
+      // brand checks), except `constructor` (`req.constructor === Request`
+      // duck-typing) and non-configurable read-only own properties (Proxy [[Get]]
+      // invariant, e.g. srvx's Bun `waitUntil`).
+      let resolved = value;
+      if (typeof value === "function" && prop !== "constructor") {
+        const own = Object.getOwnPropertyDescriptor(target, prop);
+        if (!own || own.configurable || own.writable !== false) {
+          resolved = value.bind(target);
+        }
+      }
+      cache[prop] = resolved;
+      return resolved;
     },
     set(target, prop, value) {
       // Writes go to the request, so drop the stale memo (except the shadowed url).
