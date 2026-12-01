@@ -1,5 +1,5 @@
 import { HTTPError } from "../error.ts";
-import { kHandled, toResponse } from "../response.ts";
+import { kHandled, kNotFound, toError, toResponse } from "../response.ts";
 import type { MaybePromise } from "../types/_utils.ts";
 
 import type { H3Event } from "../event.ts";
@@ -37,20 +37,31 @@ export function onResponse(hook: (response: Response, event: H3Event) => unknown
 export function onError(hook: (error: HTTPError, event: H3Event) => unknown): Middleware {
   return async (event, next) => {
     try {
-      return await next();
+      const res = await next();
+      if (res === kNotFound || res instanceof Error) {
+        throw res;
+      }
+      return res;
     } catch (rawError: any) {
       // The response is already handled (e.g. a failed Node.js stream, reported to the
       // app error hook): it is not an error to render
       if (rawError === kHandled) {
         throw rawError;
       }
-      const isHTTPError = HTTPError.isError(rawError);
-      const error = isHTTPError ? (rawError as HTTPError) : new HTTPError(rawError);
+      const normalized =
+        rawError === kNotFound
+          ? new HTTPError({
+              status: 404,
+              message: `Cannot find any route matching [${event.req.method}] ${event.url}`,
+            })
+          : toError(rawError);
+      const isHTTPError = HTTPError.isError(normalized);
+      const error = isHTTPError ? (normalized as HTTPError) : new HTTPError(normalized as Error);
       if (!isHTTPError) {
         // @ts-expect-error unhandled is readonly for public interface
         error.unhandled = true;
-        if (rawError?.stack) {
-          error.stack = rawError.stack;
+        if ((normalized as Error)?.stack) {
+          error.stack = (normalized as Error).stack;
         }
       }
       const hookResponse = await hook(error, event);
