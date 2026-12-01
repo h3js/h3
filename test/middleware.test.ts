@@ -4,7 +4,8 @@ import { H3 } from "../src/h3.ts";
 import { defineHandler } from "../src/handler.ts";
 import { Hono } from "hono";
 import { toMiddleware } from "../src/middleware.ts";
-import { onResponse } from "../src/index.ts";
+import { kNotFound } from "../src/response.ts";
+import { HTTPError, onError, onResponse } from "../src/index.ts";
 
 describeMatrix("middleware", (t, { it, expect }) => {
   beforeEach(() => {
@@ -383,5 +384,142 @@ describeMatrix("middleware method scope", (t, { it, expect }) => {
     const res = await t.app.request(req);
     expect(res.status).toBe(200);
     expect(seen).toEqual(["head"]);
+  });
+});
+
+describeMatrix("onError middleware", (t, { it, expect }) => {
+  it("catches 404 for unmatched routes and returns custom response", async () => {
+    let seenError: HTTPError | undefined;
+    t.app.use(
+      onError((error) => {
+        seenError = error;
+        return new Response(
+          JSON.stringify({
+            title: "Not Found",
+            status: error.status,
+          }),
+          {
+            status: error.status,
+            headers: { "content-type": "application/problem+json" },
+          },
+        );
+      }),
+    );
+
+    const res = await t.fetch("/missing");
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toBe("application/problem+json");
+    expect(await res.json()).toEqual({ title: "Not Found", status: 404 });
+    expect(seenError).toBeInstanceOf(HTTPError);
+    expect(seenError?.unhandled).toBeFalsy();
+    expect(seenError?.message).toContain("Cannot find any route matching [GET]");
+    expect(t.hooks.onError).not.toHaveBeenCalled();
+  });
+
+  it("observes 404 and falls through to default response when hook returns undefined", async () => {
+    const seen: HTTPError[] = [];
+    t.app.use(
+      onError((error) => {
+        seen.push(error);
+      }),
+    );
+
+    const res = await t.fetch("/missing");
+    expect(res.status).toBe(404);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toBeInstanceOf(HTTPError);
+    expect(seen[0]!.status).toBe(404);
+    expect(seen[0]!.unhandled).toBeFalsy();
+    expect(t.hooks.onError).toHaveBeenCalledTimes(1);
+  });
+
+  it("catches kNotFound returned or thrown by a route handler", async () => {
+    const seen: HTTPError[] = [];
+    t.app.use(
+      onError((error) => {
+        seen.push(error);
+        return new Response(`caught:${error.status}`, { status: error.status });
+      }),
+    );
+    t.app.get("/returned", () => kNotFound);
+    t.app.get("/thrown", () => {
+      throw kNotFound;
+    });
+
+    const res1 = await t.fetch("/returned");
+    expect(res1.status).toBe(404);
+    expect(await res1.text()).toBe("caught:404");
+
+    const res2 = await t.fetch("/thrown");
+    expect(res2.status).toBe(404);
+    expect(await res2.text()).toBe("caught:404");
+
+    expect(seen).toHaveLength(2);
+    expect(seen[0]!.unhandled).toBeFalsy();
+    expect(seen[1]!.unhandled).toBeFalsy();
+  });
+
+  it("catches an HTTPError returned by a route handler", async () => {
+    t.app.use(
+      onError((error) => {
+        return new Response(`${error.status}:${error.message}`, { status: error.status });
+      }),
+    );
+    t.app.get("/item", () => new HTTPError({ status: 404, message: "Item missing" }));
+
+    const res = await t.fetch("/item");
+    expect(res.status).toBe(404);
+    expect(await res.text()).toBe("404:Item missing");
+  });
+
+  it("does not run for matched routes returning undefined or a normal value", async () => {
+    let called = false;
+    t.app.use(
+      onError(() => {
+        called = true;
+      }),
+    );
+    t.app.get("/empty", () => {});
+    t.app.get("/ok", () => "ok");
+
+    const resEmpty = await t.fetch("/empty");
+    expect(resEmpty.status).toBe(200);
+    expect(await resEmpty.text()).toBe("");
+
+    const resOk = await t.fetch("/ok");
+    expect(resOk.status).toBe(200);
+    expect(await resOk.text()).toBe("ok");
+
+    expect(called).toBe(false);
+  });
+
+  it("respects route scope when catching 404 errors", async () => {
+    t.app.use(
+      "/api/**",
+      onError(() => new Response("api 404", { status: 404 })),
+    );
+
+    const apiRes = await t.fetch("/api/missing");
+    expect(apiRes.status).toBe(404);
+    expect(await apiRes.text()).toBe("api 404");
+
+    const otherRes = await t.fetch("/other/missing");
+    expect(otherRes.status).toBe(404);
+    expect(await otherRes.text()).not.toBe("api 404");
+  });
+
+  it("catches 404 on HEAD requests and preserves empty body", async () => {
+    let seenMethod: string | undefined;
+    t.app.use(
+      onError((error) => {
+        seenMethod = error.message;
+        return new Response("not found", { status: 404 });
+      }),
+    );
+
+    const res = await t.fetch("/missing", { method: "HEAD" });
+    expect(res.status).toBe(404);
+    expect(await res.text()).toBe("");
+    expect(seenMethod).toContain("[HEAD]");
   });
 });
