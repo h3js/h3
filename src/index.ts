@@ -211,6 +211,8 @@ export {
   useSession,
 } from "./utils/session.ts";
 
+export { type SessionAuthConfig, requireSession, sessionAuth } from "./utils/session-auth.ts";
+
 // Cors
 
 export {
@@ -223,6 +225,13 @@ export {
 } from "./utils/cors.ts";
 
 // Auth
+
+export {
+  type AuthMiddleware,
+  type AuthMiddlewareDefinition,
+  defineAuthMiddleware,
+  anyAuth,
+} from "./utils/auth-middleware.ts";
 
 export { type BasicAuthOptions, requireBasicAuth, basicAuth } from "./utils/auth.ts";
 
