@@ -137,10 +137,7 @@ function prepareResponse(
   }
 
   if (val === kNotFound) {
-    val = new HTTPError({
-      status: 404,
-      message: `Cannot find any route matching [${event.req.method}] ${event.url}`,
-    });
+    val = notFoundResponse(event, config);
   }
 
   if (val && val instanceof Error) {
@@ -240,6 +237,16 @@ function prepareResponse(
         headers: val.headers,
       }) as Response)
     : val;
+}
+
+function notFoundResponse(event: H3Event, config: H3Config): HTTPError | Response {
+  const body = {
+    status: 404,
+    message: `Cannot find any route matching [${event.req.method}] ${event.url}`,
+  };
+  return config.debug || config.onError
+    ? new HTTPError(body)
+    : new FastResponse(JSON.stringify(body), { status: 404, headers: jsonHeaders });
 }
 
 function mergeHeaders(base: HeadersInit, overrides: Headers, target = new Headers(base)): Headers {
