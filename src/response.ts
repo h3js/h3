@@ -137,10 +137,14 @@ function prepareResponse(
   }
 
   if (val === kNotFound) {
-    val = new HTTPError({
+    const body = {
       status: 404,
       message: `Cannot find any route matching [${event.req.method}] ${event.url}`,
-    });
+    };
+    val =
+      config.debug || config.onError
+        ? new HTTPError(body)
+        : new FastResponse(JSON.stringify(body), { status: 404, headers: jsonHeaders });
   }
 
   if (val && val instanceof Error) {
