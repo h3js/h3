@@ -462,6 +462,18 @@ describeMatrix("router", (t, { it, expect, describe }) => {
       expect(await res.text()).toBe("");
     });
 
+    it("HEAD prefers the GET route over a catch-all all() route", async () => {
+      t.app.get("/head-health", (event) => {
+        event.res.headers.set("x-handler", "get");
+        return "ok";
+      });
+      t.app.all("/**", () => new Response("fallback", { status: 404 }));
+      const res = await t.fetch("/head-health", { method: "HEAD" });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-handler")).toBe("get");
+      expect(await res.text()).toBe("");
+    });
+
     it("preserves a content-length header set by the GET handler", async () => {
       t.app.get("/head-cl", (event) => {
         event.res.headers.set("content-length", "13");
