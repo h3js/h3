@@ -357,7 +357,10 @@ function dropBody(body: unknown): null {
   if (body instanceof ReadableStream) {
     body.cancel().catch(() => {});
   } else if (typeof (body as { destroy?: unknown })?.destroy === "function") {
-    (body as { destroy: () => void }).destroy();
+    const stream = body as { destroy: () => void; on?: (event: "error", fn: () => void) => void };
+    // nobody reads the stream anymore, so a cleanup error must not become an unhandled "error" event
+    stream.on?.("error", () => {});
+    stream.destroy();
   }
   return null;
 }
