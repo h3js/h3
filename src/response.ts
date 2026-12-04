@@ -195,7 +195,7 @@ function prepareResponse(
     const rawStatus = res.status || preparedRes?.status;
     const status = rawStatus ? sanitizeStatusCode(rawStatus) : undefined;
     const rawStatusText = res.statusText || preparedRes?.statusText;
-    return new FastResponse(nullBody(event.req.method, status) ? null : res.body, {
+    return new FastResponse(nullBody(event.req.method, status) ? dropBody(res.body) : res.body, {
       status,
       statusText: rawStatusText === undefined ? undefined : sanitizeStatusMessage(rawStatusText),
       headers:
@@ -223,18 +223,21 @@ function prepareResponse(
     // request-scoped headers stick to it permanently, and because `set-cookie` is
     // appended rather than set, one request's session cookie would then be re-emitted to
     // every later client receiving that same object. Build a new response instead.
-    return new FastResponse(nullBody(event.req.method, val.status) ? null : val.body, {
-      status: val.status,
-      statusText: val.statusText,
-      headers: mergeHeaders(val.headers, preparedHeaders),
-    }) as Response;
+    return new FastResponse(
+      nullBody(event.req.method, val.status) ? dropBody(val.body) : val.body,
+      {
+        status: val.status,
+        statusText: val.statusText,
+        headers: mergeHeaders(val.headers, preparedHeaders),
+      },
+    ) as Response;
   }
 
   // Strip the body for HEAD requests (runtimes usually do this, but keep
   // self-consistent for web-mode / service-worker consumers). Covers the
   // in-place merge path above, which previously returned the body intact.
   return event.req.method === "HEAD" && val.body !== null
-    ? (new FastResponse(null, {
+    ? (new FastResponse(dropBody(val.body), {
         status: val.status,
         statusText: val.statusText,
         headers: val.headers,
@@ -347,6 +350,19 @@ function prepareResponseBody(
   }
 
   return { body: val as BodyInit };
+}
+
+// A body that is not sent is never read, so release its source (file handle, generator, upstream fetch).
+function dropBody(body: unknown): null {
+  if (body instanceof ReadableStream) {
+    body.cancel().catch(() => {});
+  } else if (typeof (body as { destroy?: unknown })?.destroy === "function") {
+    const stream = body as { destroy: () => void; on?: (event: "error", fn: () => void) => void };
+    // nobody reads the stream anymore, so a cleanup error must not become an unhandled "error" event
+    stream.on?.("error", () => {});
+    stream.destroy();
+  }
+  return null;
 }
 
 function nullBody(method: string, status: number | undefined): boolean | 0 | undefined {
