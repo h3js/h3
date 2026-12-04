@@ -1,4 +1,6 @@
 import { Readable as NodeReadable } from "node:stream";
+import { vi } from "vitest";
+import { iterable } from "../src/index.ts";
 import { describeMatrix } from "./_setup.ts";
 
 describeMatrix(
@@ -133,6 +135,84 @@ describeMatrix(
         );
 
       expect(["completed", "errored"]).toContain(result);
+    });
+
+    // --- Response stream: body dropped for HEAD ---
+
+    it("HEAD cancels a web response stream", async () => {
+      let cancelled = false;
+      ctx.app.get("/stream", () => {
+        return new ReadableStream({
+          pull(controller) {
+            controller.enqueue(new TextEncoder().encode("chunk"));
+          },
+          cancel() {
+            cancelled = true;
+          },
+        });
+      });
+
+      const res = await ctx.fetch("/stream", { method: "HEAD" });
+      expect(await res.text()).toBe("");
+      await vi.waitFor(() => expect(cancelled).toBe(true));
+    });
+
+    it("HEAD destroys a node response stream", async () => {
+      let destroyed = false;
+      ctx.app.get("/stream", () => {
+        const stream = new NodeReadable({
+          read() {
+            this.push("chunk");
+          },
+        });
+        stream.on("close", () => {
+          destroyed = true;
+        });
+        return stream;
+      });
+
+      const res = await ctx.fetch("/stream", { method: "HEAD" });
+      expect(await res.text()).toBe("");
+      await vi.waitFor(() => expect(destroyed).toBe(true));
+    });
+
+    it("HEAD finishes an iterable response", async () => {
+      let finished = false;
+      ctx.app.get("/stream", () =>
+        iterable(async function* () {
+          try {
+            yield "a";
+            yield "b";
+          } finally {
+            finished = true;
+          }
+        }),
+      );
+
+      const res = await ctx.fetch("/stream", { method: "HEAD" });
+      expect(await res.text()).toBe("");
+      await vi.waitFor(() => expect(finished).toBe(true));
+    });
+
+    it("HEAD cancels the body of a returned Response", async () => {
+      let cancelled = false;
+      ctx.app.get("/stream", (event) => {
+        event.res.headers.set("x-test", "1");
+        const body = new ReadableStream({
+          pull(controller) {
+            controller.enqueue(new TextEncoder().encode("chunk"));
+          },
+          cancel() {
+            cancelled = true;
+          },
+        });
+        return new Response(body);
+      });
+
+      const res = await ctx.fetch("/stream", { method: "HEAD" });
+      expect(res.headers.get("x-test")).toBe("1");
+      expect(await res.text()).toBe("");
+      await vi.waitFor(() => expect(cancelled).toBe(true));
     });
   },
   { allowUnhandledErrors: true },
