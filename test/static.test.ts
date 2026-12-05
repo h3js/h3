@@ -251,6 +251,7 @@ describeMatrix("serve static", (t, { it, expect }) => {
   it("Returns 405 if other methods used", async () => {
     const res = await t.fetch("/test.png", { method: "POST" });
     expect(res.status).toEqual(405);
+    expect(res.headers.get("allow")).toBe("GET, HEAD");
   });
 
   it("Prevents path traversal via encoded dot segments", async () => {

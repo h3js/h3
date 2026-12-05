@@ -123,8 +123,7 @@ export async function serveStatic(
     if (options.fallthrough) {
       return;
     }
-    event.res.headers.set("allow", "GET, HEAD");
-    throw new HTTPError({ status: 405 });
+    throw new HTTPError({ status: 405, headers: { allow: "GET, HEAD" } });
   }
 
   // The id has to keep the segment structure dispatch matched on, so the one
