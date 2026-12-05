@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi, type Mock } from "vitest";
 import { H3, serveStatic, type ServeStaticOptions } from "../src/index.ts";
 import { describeMatrix } from "./_setup.ts";
 
@@ -755,5 +755,305 @@ describeMatrix("serve static index resolution", (t, { it, expect }) => {
     const docsSlashRes = await t.fetch("/docs/");
     expect(docsSlashRes.status).toBe(200);
     expect(await docsSlashRes.text()).toBe("docs-index");
+  });
+});
+
+describeMatrix("serve static preconditions (RFC 9110 §13.2.2)", (t, { it, expect }) => {
+  const mtimeMs = 1_700_000_000_500; // sub-second mtime -> truncated to 1_700_000_000_000 (Tue, 14 Nov 2023 22:13:20 GMT)
+  const lastModified = new Date(1_700_000_000_000).toUTCString();
+  const olderDate = new Date(1_700_000_000_000 - 1000).toUTCString();
+  const newerDate = new Date(1_700_000_000_000 + 1000).toUTCString();
+
+  let getContents: Mock<(id: string) => string | undefined>;
+
+  beforeEach(() => {
+    getContents = vi.fn((id: string): string | undefined => `asset:${id}`);
+    t.app.all("/**", (event) =>
+      serveStatic(event, {
+        getContents,
+        getMeta: (id) => {
+          if (id.includes("404")) {
+            return;
+          }
+          if (id.includes("weak-lower")) {
+            return { type: "text/plain", etag: "w/123", mtime: mtimeMs, size: 10 };
+          }
+          if (id.includes("weak")) {
+            return { type: "text/plain", etag: 'W/"v1"', mtime: mtimeMs, size: 10 };
+          }
+          if (id.includes("no-validators")) {
+            return { type: "text/plain", size: `asset:${id}`.length };
+          }
+          if (id.includes("etag-only")) {
+            return { type: "text/plain", etag: '"v1"', size: `asset:${id}`.length };
+          }
+          if (id.includes("comma-etag")) {
+            return { type: "text/plain", etag: '"a,b"', mtime: mtimeMs, size: 10 };
+          }
+          return {
+            type: "text/plain",
+            etag: '"v1"',
+            mtime: mtimeMs,
+            size: `asset:${id}`.length,
+          };
+        },
+      }),
+    );
+  });
+
+  it("serves asset when If-Match matches strong ETag (GET and HEAD)", async () => {
+    const res = await t.fetch("/file.txt", {
+      headers: { "if-match": '"v1"' },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("asset:/file.txt");
+
+    const headRes = await t.fetch("/file.txt", {
+      method: "HEAD",
+      headers: { "if-match": '"v1"' },
+    });
+    expect(headRes.status).toBe(200);
+    expect(await headRes.text()).toBe("");
+  });
+
+  it("returns 412 when If-Match does not match strong ETag (GET and HEAD)", async () => {
+    const res = await t.fetch("/file.txt", {
+      headers: { "if-match": '"v0"' },
+    });
+    expect(res.status).toBe(412);
+    expect(await res.text()).toBe("");
+    expect(res.headers.get("etag")).toBe('"v1"');
+    expect(res.headers.get("last-modified")).toBe(lastModified);
+    expect(getContents).not.toHaveBeenCalled();
+
+    const headRes = await t.fetch("/file.txt", {
+      method: "HEAD",
+      headers: { "if-match": '"v0"' },
+    });
+    expect(headRes.status).toBe(412);
+    expect(await headRes.text()).toBe("");
+    expect(getContents).not.toHaveBeenCalled();
+  });
+
+  it("supports comma-separated If-Match lists including commas inside quotes", async () => {
+    const matched = await t.fetch("/file.txt", {
+      headers: { "if-match": '"v0", "v1", "v2"' },
+    });
+    expect(matched.status).toBe(200);
+
+    const commaMatched = await t.fetch("/comma-etag.txt", {
+      headers: { "if-match": '"x", "a,b", "y"' },
+    });
+    expect(commaMatched.status).toBe(200);
+
+    const unmatched = await t.fetch("/file.txt", {
+      headers: { "if-match": '"v0", "v2"' },
+    });
+    expect(unmatched.status).toBe(412);
+  });
+
+  it("uses strong comparison for If-Match (rejects weak ETags)", async () => {
+    const weakClient = await t.fetch("/file.txt", {
+      headers: { "if-match": 'W/"v1"' },
+    });
+    expect(weakClient.status).toBe(412);
+
+    for (const ifMatch of ['W/"v1"', '"v1"']) {
+      const res = await t.fetch("/weak.txt", {
+        headers: { "if-match": ifMatch },
+      });
+      expect(res.status, ifMatch).toBe(412);
+    }
+
+    const lowerWeak = await t.fetch("/weak-lower.txt", {
+      headers: { "if-match": "w/123" },
+    });
+    expect(lowerWeak.status).toBe(412);
+  });
+
+  it("handles If-Match: * wildcard correctly", async () => {
+    for (const path of ["/file.txt", "/weak.txt", "/weak-lower.txt", "/no-validators.txt"]) {
+      const res = await t.fetch(path, {
+        headers: { "if-match": "*" },
+      });
+      expect(res.status, path).toBe(200);
+    }
+
+    const missing = await t.fetch("/404.txt", {
+      headers: { "if-match": "*" },
+    });
+    expect(missing.status).toBe(404);
+  });
+
+  it("returns 412 for empty or malformed If-Match header", async () => {
+    for (const ifMatch of ["", "v1", '"unclosed']) {
+      const res = await t.fetch("/file.txt", {
+        headers: {
+          "if-match": ifMatch,
+          "if-unmodified-since": newerDate,
+        },
+      });
+      expect(res.status, JSON.stringify(ifMatch)).toBe(412);
+    }
+  });
+
+  it("evaluates If-Unmodified-Since at whole-second precision and supports HTTP-date formats", async () => {
+    for (const date of [
+      lastModified,
+      newerDate,
+      "Tuesday, 14-Nov-23 22:13:20 GMT", // rfc850-date
+      "Tue Nov 14 22:13:20 2023", // asctime-date (UTC)
+    ]) {
+      const res = await t.fetch("/file.txt", {
+        headers: { "if-unmodified-since": date },
+      });
+      expect(res.status, date).toBe(200);
+    }
+
+    getContents.mockClear();
+    const stale = await t.fetch("/file.txt", {
+      headers: { "if-unmodified-since": olderDate },
+    });
+    expect(stale.status).toBe(412);
+    expect(await stale.text()).toBe("");
+    expect(getContents).not.toHaveBeenCalled();
+
+    const staleHead = await t.fetch("/file.txt", {
+      method: "HEAD",
+      headers: { "if-unmodified-since": olderDate },
+    });
+    expect(staleHead.status).toBe(412);
+  });
+
+  it("ignores If-Unmodified-Since when asset meta has no mtime / last-modified (RFC 9110 §13.1.4)", async () => {
+    for (const date of [olderDate, lastModified, newerDate]) {
+      const res = await t.fetch("/no-validators.txt", {
+        headers: { "if-unmodified-since": date },
+      });
+      expect(res.status, date).toBe(200);
+      expect(res.headers.get("last-modified")).toBeNull();
+      expect(await res.text()).toBe("asset:/no-validators.txt");
+    }
+
+    const etagOnly200 = await t.fetch("/etag-only.txt", {
+      headers: {
+        "if-unmodified-since": olderDate,
+        "if-none-match": '"v0"',
+      },
+    });
+    expect(etagOnly200.status).toBe(200);
+    expect(etagOnly200.headers.get("last-modified")).toBeNull();
+    expect(await etagOnly200.text()).toBe("asset:/etag-only.txt");
+
+    const etagOnly304 = await t.fetch("/etag-only.txt", {
+      headers: {
+        "if-unmodified-since": olderDate,
+        "if-none-match": '"v1"',
+      },
+    });
+    expect(etagOnly304.status).toBe(304);
+    expect(await etagOnly304.text()).toBe("");
+  });
+
+  it("ignores invalid If-Unmodified-Since dates (RFC 9110 §13.1.4)", async () => {
+    for (const invalid of [
+      "not-a-date",
+      "2020-01-01",
+      "hello 2020",
+      "Sun, 31 Feb 1994 08:49:37 GMT",
+      `${olderDate}, ${olderDate}`,
+    ]) {
+      const res = await t.fetch("/file.txt", {
+        headers: { "if-unmodified-since": invalid },
+      });
+      expect(res.status, invalid).toBe(200);
+    }
+  });
+
+  it("enforces RFC 9110 §13.2.2 precedence across combined conditional headers", async () => {
+    // Step 1 (If-Match matches) ignores Step 2 (stale If-Unmodified-Since) -> 200
+    const matchBeatsStaleDate = await t.fetch("/file.txt", {
+      headers: {
+        "if-match": '"v1"',
+        "if-unmodified-since": olderDate,
+      },
+    });
+    expect(matchBeatsStaleDate.status).toBe(200);
+
+    // Step 1 (If-Match fails) precedes Step 3 (matching If-None-Match) -> 412, not 304
+    const failMatchBeatsNoneMatch = await t.fetch("/file.txt", {
+      headers: {
+        "if-match": '"v0"',
+        "if-none-match": '"v1"',
+      },
+    });
+    expect(failMatchBeatsNoneMatch.status).toBe(412);
+
+    // Step 1 (If-Match passes) flows into Step 3 (matching If-None-Match) -> 304
+    const passMatchThenNoneMatch = await t.fetch("/file.txt", {
+      headers: {
+        "if-match": '"v1"',
+        "if-none-match": '"v1"',
+      },
+    });
+    expect(passMatchThenNoneMatch.status).toBe(304);
+
+    // Step 2 (stale If-Unmodified-Since) precedes Step 3 (matching If-None-Match) -> 412, not 304
+    const staleDateBeatsNoneMatch = await t.fetch("/file.txt", {
+      headers: {
+        "if-unmodified-since": olderDate,
+        "if-none-match": '"v1"',
+      },
+    });
+    expect(staleDateBeatsNoneMatch.status).toBe(412);
+
+    // Step 2 (stale If-Unmodified-Since) precedes Step 4 (matching If-Modified-Since) -> 412, not 304
+    const staleDateBeatsModSince = await t.fetch("/file.txt", {
+      headers: {
+        "if-unmodified-since": olderDate,
+        "if-modified-since": newerDate,
+      },
+    });
+    expect(staleDateBeatsModSince.status).toBe(412);
+
+    // Step 2 (fresh If-Unmodified-Since) flows into Step 3/4 -> 304
+    const freshDateThenNoneMatch = await t.fetch("/file.txt", {
+      headers: {
+        "if-unmodified-since": lastModified,
+        "if-none-match": '"v1"',
+      },
+    });
+    expect(freshDateThenNoneMatch.status).toBe(304);
+  });
+
+  it("only evaluates preconditions for GET and HEAD static responses", async () => {
+    const postRes = await t.fetch("/file.txt", {
+      method: "POST",
+      headers: {
+        "if-match": '"v0"',
+        "if-unmodified-since": olderDate,
+      },
+    });
+    expect(postRes.status).toBe(405);
+
+    const fallthroughApp = new H3()
+      .use((event) =>
+        serveStatic(event, {
+          fallthrough: true,
+          getContents: () => "static",
+          getMeta: () => ({ etag: '"v1"', mtime: mtimeMs, size: 6 }),
+        }),
+      )
+      .post("/submit", () => "handled-post");
+
+    const ftPost = await fallthroughApp.request("/submit", {
+      method: "POST",
+      headers: {
+        "if-match": '"v0"',
+        "if-unmodified-since": olderDate,
+      },
+    });
+    expect(ftPost.status).toBe(200);
+    expect(await ftPost.text()).toBe("handled-post");
   });
 });
