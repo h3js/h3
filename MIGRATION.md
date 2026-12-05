@@ -75,9 +75,9 @@ H3 migrated to a brand new route-matching engine ([🌳 rou3](https://rou3.h3.de
 
 - Middleware added with `app.use("/path", handler)` only matches `/path` (not `/path/foo/bar`). For matching all subpaths like before, it should be updated to `app.use("/path/**", handler)`.
 - The `event.path` received in each handler will have a full path without omitting the prefixes. use `withBase(base, handler)` utility to make prefixed app. (example: `withBase("/api", app.handler)`).
-- **`router.add(path, method: Method | Method[]` signature is changed to `router.add(method: Method, path)`**
-- `router.use(path, handler)` is deprecated. Use `router.all(path, handler)` instead.
-- `app.use(() => handler, { lazy: true })` is no supported anymore. Instead you can use `app.use(defineLazyEventHandler(() => handler), { lazy: true })`.
+- **`router.add(path, handler, method?)` is removed.** Use `app.on(method, path, handler)` (or `app.get`, `app.post`, etc.) for single methods. If passing an array of methods, call `app.on(method, path, handler)` for each method; if omitting `method`, use `app.all(path, handler)`.
+- `router.use(path, handler)` is deprecated. Use `app.all(path, handler)` for terminal handlers, or `app.on(method, path, handler)` when filtering by method. These route handlers end the request even if they return `undefined`. For a handler that must fall through when it returns `undefined`, register it with `app.use` and preserve the route's path and method filter (for example, check `event.method` inside the middleware). Matched parameters for `app.use` are available on `event.context.middlewareParams`; `getRouterParam` reads `event.context.params` and may return missing or unrelated route parameters. In v2, all `app.use` middleware runs before routes, regardless of registration order, and middleware that returns a response without calling `next()` prevents routes from running. Restructure handlers when their order matters.
+- `app.use(() => handler, { lazy: true })` is no longer supported. Instead, use `app.use(defineLazyEventHandler(() => handler))`.
 - `app.use(["/path1", "/path2"], ...)` and `app.use("/path", [handler1, handler2])` are not supported anymore. Instead, use multiple `app.use()` calls.
 - `app.resolve(path)` removed.
 
