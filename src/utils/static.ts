@@ -123,6 +123,8 @@ export async function serveStatic(
     if (options.fallthrough) {
       return;
     }
+    // Also staged for responses that an `onError` hook builds
+    event.res.headers.set("allow", "GET, HEAD");
     throw new HTTPError({ status: 405, headers: { allow: "GET, HEAD" } });
   }
 
