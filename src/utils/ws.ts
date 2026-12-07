@@ -119,7 +119,7 @@ function isWebSocketUpgrade(event: H3Event): boolean {
  *
  * `Symbol.for("crossws.hooks")` is crossws' documented wire format (its own
  * `setWebSocketHooks()` writes this exact key), so writing it needs no import and
- * keeps crossws a types-only optional peer dependency, across duplicate module
+ * keeps crossws a types-only dependency, across duplicate module
  * instances and realms.
  */
 const kWebSocketHooks: unique symbol = /* @__PURE__ */ Symbol.for("crossws.hooks");

@@ -20,7 +20,7 @@
     "composite": true,
     "isolatedDeclarations": true,
     "allowImportingTsExtensions": true,
-    "lib": ["ESNext", "WebWorker", "DOM", "DOM.Iterable"]
+    "lib": ["ES2025", "WebWorker", "DOM", "DOM.Iterable"]
   },
   "include": ["src", "test"]
 }

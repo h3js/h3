@@ -44,7 +44,7 @@ const h3Entry =
     : join(rootDir, `src/_entries/${entryName}.ts`);
 
 // Runtime deps are bundled by default so the output shows the full request -> response path.
-// `crossws` is an optional peer dep and always stays external.
+// `crossws` is a types-only dependency and always stays external.
 const externals = external ? ["rou3", /^srvx(\/.*)?$/, /^crossws(\/.*)?$/] : [/^crossws(\/.*)?$/];
 
 const outDir = flag("out")

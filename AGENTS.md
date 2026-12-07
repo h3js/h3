@@ -27,7 +27,7 @@ pnpm bench:bun              # bun benchmarks
 
 - **Web standards first**: Built on native `Request`, `Response`, `URL`, `Headers`
 - **Multi-runtime**: Node.js, Bun, Deno, Cloudflare Workers, Service Workers, browsers
-- **Minimal core**: 2 production deps (`rou3` for routing, `srvx` for server abstraction)
+- **Minimal core**: `rou3` for routing, `srvx` for server abstraction, and `crossws` for WebSocket types
 - **Handler-based**: Composable handlers + middleware, no class-heavy patterns
 - **Type-safe**: Strict TypeScript with generic inference throughout
 
@@ -151,7 +151,7 @@ test/
 - Strict mode + `isolatedDeclarations` + `verbatimModuleSyntax`
 - `erasableSyntaxOnly: true` (no enums, no namespaces)
 - Target/module: `ESNext` / `NodeNext`
-- Lib: `["ESNext", "WebWorker", "DOM", "DOM.Iterable"]`
+- Lib: `["ES2025", "WebWorker", "DOM", "DOM.Iterable"]`
 - Heavy use of generics for type inference in handlers
 
 ### Response Handling
@@ -242,7 +242,7 @@ h3/rules/compiler → Build-time route rules codegen
 | --------- | --------------------------------------------------------- |
 | `rou3`    | Route matching engine                                     |
 | `srvx`    | Server abstraction (multi-runtime)                        |
-| `crossws` | WebSocket abstraction (optional peer dep)                 |
+| `crossws` | WebSocket types                                           |
 | `ocache`  | Response caching for `h3/rules/cache` (optional peer dep) |
 
 ## Best Practices for Contributing
