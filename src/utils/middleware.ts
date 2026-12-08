@@ -1,5 +1,6 @@
 import { HTTPError } from "../error.ts";
-import { kHandled, toResponse } from "../response.ts";
+import { kHandled, kNotFound, toResponse } from "../response.ts";
+import { kEventNested } from "./internal/nested.ts";
 import type { MaybePromise } from "../types/_utils.ts";
 
 import type { H3Event } from "../event.ts";
@@ -37,7 +38,18 @@ export function onResponse(hook: (response: Response, event: H3Event) => unknown
 export function onError(hook: (error: HTTPError, event: H3Event) => unknown): Middleware {
   return async (event, next) => {
     try {
-      return await next();
+      const result = await next();
+      // No route matched: rendered as a 404 error, so the hook gets it like the
+      // global `onError` hook does. Inside a nested app the request can still
+      // fall through to the outer app, so it is not a 404 yet.
+      if (result === kNotFound && !(event as any)[kEventNested]) {
+        // Same error the app renders for it
+        throw new HTTPError({
+          status: 404,
+          message: `Cannot find any route matching [${event.req.method}] ${event.url}`,
+        });
+      }
+      return result;
     } catch (rawError: any) {
       // The response is already handled (e.g. a failed Node.js stream, reported to the
       // app error hook): it is not an error to render
