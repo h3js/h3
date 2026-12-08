@@ -563,4 +563,31 @@ describeMatrix("onError middleware", (t, { it, expect }) => {
       expect(outerHook.mock.calls[0]![0]!.status).toBe(404);
     });
   }
+
+  it("preserves fall-through and root 404 handling for app-less events", async () => {
+    const innerHook = vi.fn();
+    const outerHook = vi.fn();
+    const inner = new H3().use(onError(innerHook)).get("/inner", () => "inner");
+    const outer = new H3()
+      .use(onError(outerHook))
+      .use(inner.handler)
+      .get("/outer", () => "outer");
+    const entry = defineHandler(outer.handler);
+
+    expect(await (await entry.fetch("/inner")).text()).toBe("inner");
+    expect(innerHook).not.toHaveBeenCalled();
+    expect(outerHook).not.toHaveBeenCalled();
+
+    const outerRes = await entry.fetch("/outer");
+    expect(outerRes.status).toBe(200);
+    expect(await outerRes.text()).toBe("outer");
+    expect(innerHook).not.toHaveBeenCalled();
+    expect(outerHook).not.toHaveBeenCalled();
+
+    const missingRes = await entry.fetch("/missing");
+    expect(missingRes.status).toBe(404);
+    expect(innerHook).not.toHaveBeenCalled();
+    expect(outerHook).toHaveBeenCalledTimes(1);
+    expect(outerHook.mock.calls[0]![0]!.status).toBe(404);
+  });
 });

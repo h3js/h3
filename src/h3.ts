@@ -156,14 +156,17 @@ export const H3 = /* @__PURE__ */ (() => {
     }
 
     override handler(event: H3Event): unknown | Promise<unknown> {
-      const e = event as H3Event & { [kEventNested]?: boolean };
-      if (!e.app || e.app === this || e[kEventNested]) {
+      const e = event as H3Event & { [kEventNested]?: number };
+      const depth = e[kEventNested] ?? 0;
+      // Fast path: root H3 handling its own event (nested calls will see `e.app !== this`)
+      if (e.app === this && depth === 0) {
         return super.handler(event);
       }
-      // Run by another app (as a handler or middleware): flag it until done, see `kEventNested`
-      e[kEventNested] = true;
+      // Nested (> 1) if another app owns the event or an outer H3.handler() is already active;
+      // 1 marks the root H3 dispatch for app-less events (e.g. defineHandler(app.handler).fetch)
+      e[kEventNested] = depth > 0 ? depth + 1 : e.app ? 2 : 1;
       const restore = () => {
-        e[kEventNested] = undefined;
+        e[kEventNested] = depth || undefined;
       };
       let res: unknown;
       try {

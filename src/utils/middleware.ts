@@ -41,7 +41,7 @@ export function onError(hook: (error: HTTPError, event: H3Event) => unknown): Mi
       const res = await next();
       // Inside a nested app (`toMiddleware(app)`, `app.use(subApp.handler)`, ...),
       // `kNotFound` signals fall-through to the outer app rather than a final 404.
-      if ((res === kNotFound && !(event as any)[kEventNested]) || res instanceof Error) {
+      if ((res === kNotFound && ((event as any)[kEventNested] ?? 0) <= 1) || res instanceof Error) {
         throw res;
       }
       return res;
