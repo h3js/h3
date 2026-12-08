@@ -111,6 +111,11 @@ describeMatrix("event", (t, { it, expect }) => {
     }
   });
 
+  it("mockEvent uses the `h3` option as event context", () => {
+    const event = mockEvent("/", { h3: { params: { id: "1" } } });
+    expect(event.context.params).toEqual({ id: "1" });
+  });
+
   it("event.waitUntil", () => {
     const event = mockEvent("/");
     event.req.waitUntil = vi.fn();

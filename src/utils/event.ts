@@ -54,5 +54,5 @@ export function mockEvent(
   } else {
     request = _request;
   }
-  return new H3Event(request);
+  return new H3Event(request, options?.h3);
 }
