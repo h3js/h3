@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import { runInNewContext } from "node:vm";
-import { H3, HTTPError, type H3Event } from "../src/index.ts";
+import { H3, HTTPError, onError, toMiddleware, type H3Event } from "../src/index.ts";
 import { describeMatrix } from "./_setup.ts";
 
 describeMatrix("errors", (t, { it, expect, describe }) => {
@@ -455,5 +455,93 @@ describeMatrix("errors", (t, { it, expect, describe }) => {
 
     const res = await t.fetch("/");
     expect(res.status).toBe(418);
+  });
+
+  describe("onError middleware and unmatched routes", () => {
+    it("gets the 404 for a request no route matches", async () => {
+      const hook = vi.fn();
+      t.app.use(onError(hook));
+      t.app.get("/ok", () => "ok");
+
+      const res = await t.fetch("/missing");
+      expect(res.status).toBe(404);
+      expect(hook).toHaveBeenCalledTimes(1);
+      expect(hook.mock.calls[0]![0]!).toBeInstanceOf(HTTPError);
+      expect(hook.mock.calls[0]![0]!.status).toBe(404);
+      expect(hook.mock.calls[0]![0]!.message).toMatch("Cannot find any route matching [GET]");
+      expect(hook.mock.calls[0]![1]!.url.pathname).toBe("/missing");
+      // Not answered by the hook: the app renders and reports it as before
+      expect(t.hooks.onError).toHaveBeenCalledTimes(1);
+      expect(t.hooks.onError.mock.calls[0]![0]!.status).toBe(404);
+    });
+
+    it("is not called when a route matches", async () => {
+      const hook = vi.fn();
+      t.app.use(onError(hook));
+      t.app.get("/ok", () => "ok");
+
+      const res = await t.fetch("/ok");
+      expect(await res.text()).toBe("ok");
+      expect(hook).not.toHaveBeenCalled();
+    });
+
+    it("can answer the 404 with its own response", async () => {
+      t.app.use(
+        onError((error) =>
+          Response.json(
+            { type: "about:blank", status: error.status, title: "Not Found" },
+            { status: error.status, headers: { "content-type": "application/problem+json" } },
+          ),
+        ),
+      );
+
+      const res = await t.fetch("/missing");
+      expect(res.status).toBe(404);
+      expect(res.headers.get("content-type")).toBe("application/problem+json");
+      expect(await res.json()).toEqual({ type: "about:blank", status: 404, title: "Not Found" });
+      expect(t.hooks.onError).not.toHaveBeenCalled();
+    });
+
+    it("gets the 404 inside a mounted app", async () => {
+      const hook = vi.fn();
+      const api = new H3().use(onError(hook)).get("/users", () => "users");
+      t.app.mount("/api", api);
+
+      expect(await (await t.fetch("/api/users")).text()).toBe("users");
+      expect(hook).not.toHaveBeenCalled();
+
+      expect((await t.fetch("/api/missing")).status).toBe(404);
+      expect(hook).toHaveBeenCalledTimes(1);
+      expect(hook.mock.calls[0]![0]!.status).toBe(404);
+    });
+
+    for (const [name, nest] of [
+      ["toMiddleware(app)", (app: H3) => toMiddleware(app)],
+      ["app.handler", (app: H3) => app.handler],
+      ["a function calling app.handler", (app: H3) => (event: H3Event) => app.handler(event)],
+    ] as const) {
+      it(`does not stop the fall through of a nested app used as ${name}`, async () => {
+        const innerHook = vi.fn();
+        const outerHook = vi.fn();
+        const inner = new H3().use(onError(innerHook)).get("/inner", () => "inner");
+        t.app.use(onError(outerHook));
+        t.app.use(nest(inner) as any);
+        t.app.get("/outer", () => "outer");
+
+        expect(await (await t.fetch("/inner")).text()).toBe("inner");
+        // The nested app has no /outer route, the outer app serves it
+        const res = await t.fetch("/outer");
+        expect(res.status).toBe(200);
+        expect(await res.text()).toBe("outer");
+        expect(innerHook).not.toHaveBeenCalled();
+        expect(outerHook).not.toHaveBeenCalled();
+
+        // Nobody has the route: only the outer app's hook sees the 404
+        expect((await t.fetch("/missing")).status).toBe(404);
+        expect(innerHook).not.toHaveBeenCalled();
+        expect(outerHook).toHaveBeenCalledTimes(1);
+        expect(outerHook.mock.calls[0]![0]!.status).toBe(404);
+      });
+    }
   });
 });
