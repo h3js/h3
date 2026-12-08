@@ -1,5 +1,6 @@
 import { createRouter, addRoute, findRoute } from "rou3";
 import { H3Event, kMalformedURL } from "./event.ts";
+import { kEventNested } from "./utils/internal/nested.ts";
 import { HTTPError } from "./error.ts";
 import { toResponse, kNotFound } from "./response.ts";
 import {
@@ -152,6 +153,31 @@ export const H3 = /* @__PURE__ */ (() => {
       this["~rou3"] = createRouter();
       this.request = this.request.bind(this);
       config.plugins?.forEach((plugin) => plugin(this as unknown as H3Type));
+    }
+
+    override handler(event: H3Event): unknown | Promise<unknown> {
+      const e = event as H3Event & { [kEventNested]?: boolean };
+      if (!e.app || e.app === this || e[kEventNested]) {
+        return super.handler(event);
+      }
+      // Run by another app (as a handler or middleware): flag it until done, see `kEventNested`
+      e[kEventNested] = true;
+      const restore = () => {
+        e[kEventNested] = undefined;
+      };
+      let res: unknown;
+      try {
+        res = super.handler(event);
+      } catch (error) {
+        restore();
+        throw error;
+      }
+      if (typeof (res as PromiseLike<unknown>)?.then === "function") {
+        // Promise.resolve normalizes bare thenables that lack .finally
+        return Promise.resolve(res).finally(restore);
+      }
+      restore();
+      return res;
     }
 
     register(plugin: H3Plugin) {
