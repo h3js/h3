@@ -151,18 +151,21 @@ type MaybePromise<T> = T | Promise<T>;
 export function defineLazyEventHandler<_RequestT extends EventHandlerRequest = EventHandlerRequest>(
   loader: () => MaybePromise<HTTPHandler<_RequestT>>,
 ): EventHandlerWithFetch<ResolvedRequest<_RequestT>> {
+  // Keep only the resolved handler. A pending load is not shared between
+  // requests: on runtimes like Cloudflare Workers it cannot settle once the
+  // request that started it is cancelled, and a failed load should not stick.
   let handler: EventHandler | undefined;
-  let promise: Promise<EventHandler> | undefined;
   return defineHandler(function lazyHandler(event) {
     return handler
       ? handler(event)
-      : (promise ??= Promise.resolve(loader()).then(function resolveLazyHandler(r: any) {
-          handler = toEventHandler(r) || toEventHandler(r.default);
-          if (typeof handler !== "function") {
+      : Promise.resolve(loader()).then(function resolveLazyHandler(r: any) {
+          const resolved = toEventHandler(r) || toEventHandler(r.default);
+          if (typeof resolved !== "function") {
             throw new TypeError("Invalid lazy handler", { cause: { resolved: r } });
           }
-          return handler;
-        })).then((r) => r(event));
+          handler = resolved;
+          return resolved(event);
+        });
   });
 }
 

@@ -122,6 +122,45 @@ describe("handler.ts", () => {
       await expect(promise).rejects.toThrowError("Invalid lazy handler");
       await expect(promise).rejects.toMatchObject({ cause: { resolved: mod } });
     });
+
+    it("should not hand a pending load to later calls", async () => {
+      const lazyHandler = vi.fn(async (_: H3Event) => "lazy");
+      const load = vi
+        .fn<() => Promise<typeof lazyHandler>>()
+        .mockReturnValueOnce(new Promise(() => {}))
+        .mockResolvedValue(lazyHandler);
+      const lazyEventHandler = defineLazyEventHandler(load);
+
+      void lazyEventHandler({} as H3Event);
+      const result = await lazyEventHandler({} as H3Event);
+
+      expect(result).toBe("lazy");
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("should load again after a failed load", async () => {
+      const lazyHandler = vi.fn(async (_: H3Event) => "lazy");
+      const load = vi
+        .fn<() => Promise<typeof lazyHandler>>()
+        .mockRejectedValueOnce(new Error("load failed"))
+        .mockResolvedValue(lazyHandler);
+      const lazyEventHandler = defineLazyEventHandler(load);
+
+      await expect(lazyEventHandler({} as H3Event)).rejects.toThrowError("load failed");
+      expect(await lazyEventHandler({} as H3Event)).toBe("lazy");
+    });
+
+    it("should not call the loader again once it resolved", async () => {
+      const lazyHandler = vi.fn(async (_: H3Event) => "lazy");
+      const load = vi.fn(() => Promise.resolve(lazyHandler));
+      const lazyEventHandler = defineLazyEventHandler(load);
+
+      await lazyEventHandler({} as H3Event);
+      await lazyEventHandler({} as H3Event);
+
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(lazyHandler).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe("defineValidatedHandler", () => {
