@@ -1,11 +1,11 @@
-import { beforeEach } from "vitest";
+import { beforeEach, vi } from "vitest";
 import { describeMatrix } from "./_setup.ts";
 import { H3 } from "../src/h3.ts";
 import { defineHandler } from "../src/handler.ts";
 import { Hono } from "hono";
 import { toMiddleware } from "../src/middleware.ts";
 import { kNotFound } from "../src/response.ts";
-import { HTTPError, onError, onResponse } from "../src/index.ts";
+import { HTTPError, onError, onResponse, type H3Event } from "../src/index.ts";
 
 describeMatrix("middleware", (t, { it, expect }) => {
   beforeEach(() => {
@@ -522,4 +522,45 @@ describeMatrix("onError middleware", (t, { it, expect }) => {
     expect(await res.text()).toBe("");
     expect(seenMethod).toContain("[HEAD]");
   });
+
+  it("catches 404 inside a mounted app", async () => {
+    const hook = vi.fn();
+    const api = new H3().use(onError(hook)).get("/users", () => "users");
+    t.app.mount("/api", api);
+
+    expect(await (await t.fetch("/api/users")).text()).toBe("users");
+    expect(hook).not.toHaveBeenCalled();
+
+    expect((await t.fetch("/api/missing")).status).toBe(404);
+    expect(hook).toHaveBeenCalledTimes(1);
+    expect(hook.mock.calls[0]![0]!.status).toBe(404);
+  });
+
+  for (const [name, nest] of [
+    ["toMiddleware(app)", (app: H3) => toMiddleware(app)],
+    ["app.handler", (app: H3) => app.handler],
+    ["a function calling app.handler", (app: H3) => (event: H3Event) => app.handler(event)],
+  ] as const) {
+    it(`does not stop fall-through of a nested app used as ${name}`, async () => {
+      const innerHook = vi.fn();
+      const outerHook = vi.fn();
+      const inner = new H3().use(onError(innerHook)).get("/inner", () => "inner");
+      t.app.use(onError(outerHook));
+      t.app.use(nest(inner) as any);
+      t.app.get("/outer", () => "outer");
+
+      expect(await (await t.fetch("/inner")).text()).toBe("inner");
+
+      const res = await t.fetch("/outer");
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("outer");
+      expect(innerHook).not.toHaveBeenCalled();
+      expect(outerHook).not.toHaveBeenCalled();
+
+      expect((await t.fetch("/missing")).status).toBe(404);
+      expect(innerHook).not.toHaveBeenCalled();
+      expect(outerHook).toHaveBeenCalledTimes(1);
+      expect(outerHook.mock.calls[0]![0]!.status).toBe(404);
+    });
+  }
 });

@@ -1,5 +1,6 @@
 import { HTTPError } from "../error.ts";
 import { kHandled, kNotFound, toError, toResponse } from "../response.ts";
+import { kEventNested } from "./internal/nested.ts";
 import type { MaybePromise } from "../types/_utils.ts";
 
 import type { H3Event } from "../event.ts";
@@ -38,7 +39,9 @@ export function onError(hook: (error: HTTPError, event: H3Event) => unknown): Mi
   return async (event, next) => {
     try {
       const res = await next();
-      if (res === kNotFound || res instanceof Error) {
+      // Inside a nested app (`toMiddleware(app)`, `app.use(subApp.handler)`, ...),
+      // `kNotFound` signals fall-through to the outer app rather than a final 404.
+      if ((res === kNotFound && !(event as any)[kEventNested]) || res instanceof Error) {
         throw res;
       }
       return res;
