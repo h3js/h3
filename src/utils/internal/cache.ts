@@ -48,6 +48,39 @@ export function isCacheMatch(
   return false;
 }
 
+/**
+ * Evaluate `If-Match` and `If-Unmodified-Since` against the current
+ * representation, returning `true` when the precondition fails and the request
+ * should get a `412 Precondition Failed` (RFC 9110 §13.2.2, steps 1 and 2).
+ *
+ * - `If-Match` uses the strong comparison function (§8.8.3.2): weak entity-tags
+ *   never match, and `*` matches any current representation.
+ * - `If-Unmodified-Since` is only evaluated when `If-Match` is absent, and is
+ *   ignored when it is not a valid HTTP-date or there is no last-modified date.
+ */
+export function isPreconditionFailed(
+  headers: Headers,
+  validators: { etag?: string; lastModified?: Date },
+): boolean {
+  const ifMatch = headers.get("if-match");
+  if (ifMatch !== null) {
+    if (ifMatch.trim() === "*") {
+      return false;
+    }
+    const etag = validators.etag;
+    if (!etag || etag.startsWith("W/")) {
+      return true;
+    }
+    return !splitETags(ifMatch).some((tag) => tag.trim() === etag);
+  }
+  const ifUnmodifiedSince = headers.get("if-unmodified-since");
+  if (ifUnmodifiedSince && validators.lastModified) {
+    const since = Date.parse(ifUnmodifiedSince);
+    return !Number.isNaN(since) && validators.lastModified.getTime() > since;
+  }
+  return false;
+}
+
 function opaqueTag(tag: string): string {
   return tag.startsWith("W/") ? tag.slice(2) : tag;
 }

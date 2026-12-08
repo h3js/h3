@@ -216,6 +216,38 @@ describeMatrix("serve static", (t, { it, expect }) => {
     expect(await res.text()).toBe("");
   });
 
+  it("Handles preconditions (if-match)", async () => {
+    // RFC 9110 §13.1.1: strong comparison, `*` matches any current representation.
+    expect((await t.fetch("/test.png", { headers: { "if-match": "w/123" } })).status).toBe(200);
+    expect((await t.fetch("/test.png", { headers: { "if-match": '"stale", w/123' } })).status).toBe(
+      200,
+    );
+    expect((await t.fetch("/test.png", { headers: { "if-match": "*" } })).status).toBe(200);
+    const res = await t.fetch("/test.png", { headers: { "if-match": '"stale"' } });
+    expect(res.status).toBe(412);
+    // `If-Match` is checked before `If-None-Match` (RFC 9110 §13.2.2).
+    expect(
+      (await t.fetch("/test.png", { headers: { "if-match": '"stale"', "if-none-match": "w/123" } }))
+        .status,
+    ).toBe(412);
+  });
+
+  it("Handles preconditions (if-unmodified-since)", async () => {
+    const lastModified = new Date(1_700_000_000_000);
+    const before = new Date(1_700_000_000_000 - 1000).toUTCString();
+    const fetchWith = (headers: Record<string, string>) => t.fetch("/test.png", { headers });
+
+    expect((await fetchWith({ "if-unmodified-since": lastModified.toUTCString() })).status).toBe(
+      200,
+    );
+    expect((await fetchWith({ "if-unmodified-since": before })).status).toBe(412);
+    expect((await fetchWith({ "if-unmodified-since": "not a date" })).status).toBe(200);
+    // Ignored when `If-Match` is present (RFC 9110 §13.1.4).
+    expect((await fetchWith({ "if-match": "w/123", "if-unmodified-since": before })).status).toBe(
+      200,
+    );
+  });
+
   it("Returns 404 if not found", async () => {
     const res = await t.fetch("/404/test.png");
     expect(res.status).toEqual(404);
