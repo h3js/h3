@@ -1,6 +1,6 @@
 import { createRouter, addRoute, findRoute } from "rou3";
 import { H3Event, kMalformedURL } from "./event.ts";
-import { kEventNested } from "./utils/internal/nested.ts";
+import { kEventNested, kEventRoot } from "./utils/internal/nested.ts";
 import { HTTPError } from "./error.ts";
 import { toResponse, kNotFound } from "./response.ts";
 import {
@@ -156,17 +156,26 @@ export const H3 = /* @__PURE__ */ (() => {
     }
 
     override handler(event: H3Event): unknown | Promise<unknown> {
-      const e = event as H3Event & { [kEventNested]?: number };
-      const depth = e[kEventNested] ?? 0;
-      // Fast path: root H3 handling its own event (nested calls will see `e.app !== this`)
-      if (e.app === this && depth === 0) {
+      const e = event as H3Event & { [kEventRoot]?: unknown; [kEventNested]?: number };
+      const root = e.app || e[kEventRoot];
+      // Fast path: root H3 handling its own event
+      if (root === this) {
         return super.handler(event);
       }
-      // Nested (> 1) if another app owns the event or an outer H3.handler() is already active;
-      // 1 marks the root H3 dispatch for app-less events (e.g. defineHandler(app.handler).fetch)
-      e[kEventNested] = depth > 0 ? depth + 1 : e.app ? 2 : 1;
+      const isRoot = !root;
+      if (isRoot) {
+        // App-less event (e.g. defineHandler(app.handler).fetch): record this app as root
+        e[kEventRoot] = this;
+      } else {
+        // Nested app dispatch: ref-count active nested calls so concurrent siblings stay balanced
+        e[kEventNested] = (e[kEventNested] ?? 0) + 1;
+      }
       const restore = () => {
-        e[kEventNested] = depth || undefined;
+        if (isRoot) {
+          e[kEventRoot] = undefined;
+        } else {
+          e[kEventNested] = e[kEventNested]! - 1 || undefined;
+        }
       };
       let res: unknown;
       try {

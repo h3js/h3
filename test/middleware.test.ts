@@ -590,4 +590,28 @@ describeMatrix("onError middleware", (t, { it, expect }) => {
     expect(outerHook).toHaveBeenCalledTimes(1);
     expect(outerHook.mock.calls[0]![0]!.status).toBe(404);
   });
+
+  it("delivers root 404 to onError after concurrent nested dispatches finish out of order", async () => {
+    const aHook = vi.fn();
+    const bHook = vi.fn();
+    const a = new H3().use(onError(aHook)).use(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    const b = new H3().use(onError(bHook)).use(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    t.app.use(onError((err) => new Response("root 404", { status: err.status })));
+    t.app.use(async (event, next) => {
+      await Promise.all([a.handler(event), b.handler(event)]);
+      return next();
+    });
+
+    const res = await t.fetch("/missing");
+    expect(res.status).toBe(404);
+    expect(await res.text()).toBe("root 404");
+    expect(aHook).not.toHaveBeenCalled();
+    expect(bHook).not.toHaveBeenCalled();
+    expect(t.hooks.onError).not.toHaveBeenCalled();
+  });
 });
