@@ -111,17 +111,6 @@ export async function serveStatic(
   event: H3Event,
   options: ServeStaticOptions,
 ): Promise<HTTPResponse | undefined> {
-  if (options.headers) {
-    const entries = Array.isArray(options.headers)
-      ? options.headers
-      : typeof options.headers.entries === "function"
-        ? options.headers.entries()
-        : Object.entries(options.headers);
-    for (const [key, value] of entries) {
-      event.res.headers.set(key, value);
-    }
-  }
-
   if (event.req.method !== "GET" && event.req.method !== "HEAD") {
     if (options.fallthrough) {
       return;
@@ -221,6 +210,19 @@ export async function serveStatic(
       return;
     }
     throw new HTTPError({ statusCode: 404 });
+  }
+
+  // Set only once an asset is found so a fallthrough does not leak them (e.g. a
+  // long-lived `cache-control`) to the next handler.
+  if (options.headers) {
+    const entries = Array.isArray(options.headers)
+      ? options.headers
+      : typeof options.headers.entries === "function"
+        ? options.headers.entries()
+        : Object.entries(options.headers);
+    for (const [key, value] of entries) {
+      event.res.headers.set(key, value);
+    }
   }
 
   // The chosen variant depends on `accept-encoding` whenever encodings are

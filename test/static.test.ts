@@ -486,6 +486,7 @@ describeMatrix("serve static with fallthrough", (t, { it, expect }) => {
       ),
       indexNames: ["/index.html"],
       encodings: { gzip: ".gz", br: ".br" },
+      headers: { "cache-control": "public, max-age=3600" },
       fallthrough: true,
     } satisfies ServeStaticOptions;
 
@@ -507,6 +508,7 @@ describeMatrix("serve static with fallthrough", (t, { it, expect }) => {
     "content-encoding": "utf8",
     "last-modified": new Date(1_700_000_000_000).toUTCString(),
     vary: "accept-encoding",
+    "cache-control": "public, max-age=3600",
   };
 
   it("Can serve asset (GET)", async () => {
@@ -592,6 +594,18 @@ describeMatrix("serve static with fallthrough", (t, { it, expect }) => {
     });
     expect(await res.json()).toEqual({ fallthroughTest: "passing" });
     expect(res.headers.get("vary")).toBeNull();
+  });
+
+  it("Does not leak `headers` to the next handler", async () => {
+    // No asset found, and an asset requested with a method it does not serve.
+    for (const [path, method] of [
+      ["/fallthrough/test.png", "GET"],
+      ["/test.png", "POST"],
+    ]) {
+      const res = await t.fetch(path, { method });
+      expect(await res.json()).toEqual({ fallthroughTest: "passing" });
+      expect(res.headers.get("cache-control")).toBeNull();
+    }
   });
 });
 
