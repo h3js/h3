@@ -75,10 +75,46 @@ export function isPreconditionFailed(
   }
   const ifUnmodifiedSince = headers.get("if-unmodified-since");
   if (ifUnmodifiedSince && validators.lastModified) {
-    const since = Date.parse(ifUnmodifiedSince);
-    return !Number.isNaN(since) && validators.lastModified.getTime() > since;
+    const since = parseHTTPDate(ifUnmodifiedSince.trim());
+    return since !== undefined && validators.lastModified.getTime() > since;
   }
   return false;
+}
+
+const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
+const TIME = String.raw`\d{2}:\d{2}:\d{2}`;
+
+// RFC 9110 §5.6.7: recipients must accept IMF-fixdate and the obsolete RFC 850
+// and asctime formats.
+const HTTP_DATE_FORMATS = [
+  new RegExp(
+    String.raw`^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (?<day>\d{2}) (?:${MONTHS}) \d{4} ${TIME} GMT$`,
+  ),
+  new RegExp(
+    String.raw`^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (?<day>\d{2})-(?:${MONTHS})-\d{2} ${TIME} GMT$`,
+  ),
+  new RegExp(
+    String.raw`^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:${MONTHS}) (?<day>[ \d]\d) ${TIME} \d{4}$`,
+  ),
+];
+
+/**
+ * Parse an HTTP-date (RFC 9110 §5.6.7) into a timestamp, or return `undefined`
+ * when the value is not a valid HTTP-date. `Date.parse` alone would also accept
+ * other formats such as ISO 8601, which must be ignored.
+ */
+function parseHTTPDate(value: string): number | undefined {
+  const match = HTTP_DATE_FORMATS.map((re) => re.exec(value)).find(Boolean);
+  if (!match) {
+    return undefined;
+  }
+  // asctime has no zone designator but is always UTC.
+  const time = Date.parse(value.endsWith(" GMT") ? value : `${value} GMT`);
+  // Reject invalid calendar dates such as `31 Feb`, which `Date.parse` rolls over.
+  if (Number.isNaN(time) || new Date(time).getUTCDate() !== Number(match.groups!.day)) {
+    return undefined;
+  }
+  return time;
 }
 
 function opaqueTag(tag: string): string {

@@ -242,6 +242,18 @@ describeMatrix("serve static", (t, { it, expect }) => {
     );
     expect((await fetchWith({ "if-unmodified-since": before })).status).toBe(412);
     expect((await fetchWith({ "if-unmodified-since": "not a date" })).status).toBe(200);
+    // Not HTTP-dates, so ignored (RFC 9110 §13.1.4).
+    expect((await fetchWith({ "if-unmodified-since": "2020-01-01" })).status).toBe(200);
+    expect(
+      (await fetchWith({ "if-unmodified-since": "Mon, 31 Feb 2020 00:00:00 GMT" })).status,
+    ).toBe(200);
+    // Obsolete formats are still accepted (RFC 9110 §5.6.7).
+    expect(
+      (await fetchWith({ "if-unmodified-since": "Sunday, 06-Nov-94 08:49:37 GMT" })).status,
+    ).toBe(412);
+    expect((await fetchWith({ "if-unmodified-since": "Sun Nov  6 08:49:37 1994" })).status).toBe(
+      412,
+    );
     // Ignored when `If-Match` is present (RFC 9110 §13.1.4).
     expect((await fetchWith({ "if-match": "w/123", "if-unmodified-since": before })).status).toBe(
       200,
