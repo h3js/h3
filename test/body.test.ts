@@ -201,11 +201,12 @@ describeMatrix("body", (t, { it, expect, describe }) => {
     expect(await result.text()).toBe("200");
   });
 
-  it("matches the form encoded content type case-insensitively", async () => {
+  it("matches the form encoded content type case-insensitively and ignores whitespace", async () => {
     t.app.all("/api/test", (event) => readBody(event));
     for (const contentType of [
       "Application/x-www-form-urlencoded",
       "APPLICATION/X-WWW-FORM-URLENCODED; charset=UTF-8",
+      "  application/x-www-form-urlencoded ; charset=UTF-8",
     ]) {
       const result = await t.fetch("/api/test", {
         method: "POST",
@@ -213,6 +214,23 @@ describeMatrix("body", (t, { it, expect, describe }) => {
         body: "field=value&number=20&number=30",
       });
       expect(await result.json()).toEqual({ field: "value", number: ["20", "30"] });
+    }
+  });
+
+  it("falls through to JSON parsing for suffixed media types", async () => {
+    t.app.all("/api/test", (event) => readBody(event));
+    for (const contentType of [
+      "application/x-www-form-urlencoded+json",
+      "multipart/form-data+json",
+      "multipart/form-data+json; charset=UTF-8",
+    ]) {
+      const result = await t.fetch("/api/test", {
+        method: "POST",
+        headers: { "Content-Type": contentType },
+        body: JSON.stringify({ ok: true }),
+      });
+      expect(result.status).toBe(200);
+      expect(await result.json()).toEqual({ ok: true });
     }
   });
 
@@ -272,15 +290,62 @@ describeMatrix("body", (t, { it, expect, describe }) => {
       expect(await result.text()).toBe("200");
     });
 
-    it("does NOT auto-parse multipart without an explicit opt-in", async () => {
-      // Without `type: "formData"` a multipart body falls through to the JSON
-      // parser and is rejected — parsing form data is never header-driven.
+    it("rejects multipart/form-data with 415 without an explicit opt-in", async () => {
       t.app.all("/api/test", async (event) => {
         await readBody(event);
         return "200";
       });
       const result = await t.fetch("/api/test", { method: "POST", ...multipart });
-      expect(result.status).toBe(400);
+      expect(result.status).toBe(415);
+      expect(await result.json()).toMatchObject({
+        status: 415,
+        statusText: "Unsupported Media Type",
+        message: "Multipart bodies are not supported",
+      });
+    });
+
+    it("leaves the body unread when rejecting multipart/form-data", async () => {
+      t.app.all("/api/test", async (event) => {
+        let errorStatus: number | undefined;
+        try {
+          await readBody(event);
+        } catch (error: any) {
+          errorStatus = error?.status;
+        }
+        expect(errorStatus).toBe(415);
+        expect(event.req.bodyUsed).toBe(false);
+        const formData = await event.req.formData();
+        return {
+          field: formData.get("field"),
+          number: formData.getAll("number"),
+        };
+      });
+      const result = await t.fetch("/api/test", { method: "POST", ...multipart });
+      expect(result.status).toBe(200);
+      expect(await result.json()).toEqual({ field: "value", number: ["20", "30"] });
+    });
+
+    it("rejects case-insensitive and whitespace-padded multipart/form-data with 415", async () => {
+      t.app.all("/api/test", (event) => readBody(event));
+      for (const contentType of [
+        "MULTIPART/FORM-DATA; boundary=---------------------------12537827810750053901680552518",
+        "  Multipart/Form-Data ; boundary=---------------------------12537827810750053901680552518",
+        "multipart/form-data",
+      ]) {
+        const result = await t.fetch("/api/test", {
+          method: "POST",
+          headers: { "content-type": contentType },
+          body: multipart.body,
+        });
+        expect(result.status).toBe(415);
+      }
+    });
+
+    it("reads multipart/form-data as raw text when opted in via type: text", async () => {
+      t.app.all("/api/test", (event) => readBody(event, { type: "text" }));
+      const result = await t.fetch("/api/test", { method: "POST", ...multipart });
+      expect(result.status).toBe(200);
+      expect(await result.text()).toBe(multipart.body);
     });
 
     it("throws a 400 on a malformed multipart body", async () => {
