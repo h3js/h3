@@ -103,7 +103,12 @@ export function callNodeListener(
 ) {
   const isMiddleware = handler.length > 2;
   return new Promise((resolve, reject) => {
+    let settled = false;
     const next = (err?: Error) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
       if (isMiddleware) {
         res.off("close", next);
         res.off("error", next);
@@ -113,9 +118,12 @@ export function callNodeListener(
     try {
       const returned = handler(req, res, next);
       if (isMiddleware && returned === undefined) {
-        res.once("close", next);
-        res.once("error", next);
+        if (!settled) {
+          res.once("close", next);
+          res.once("error", next);
+        }
       } else {
+        settled = true;
         resolve(returned);
       }
     } catch (error) {

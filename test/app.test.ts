@@ -389,6 +389,70 @@ describe("app", () => {
     expect(res.body).toEqual({ works: 1 });
   });
 
+  it("does not leak response listeners when middleware calls next() synchronously", async () => {
+    for (let i = 0; i < 15; i++) {
+      app.use(
+        fromNodeMiddleware((_req, _res, next) => {
+          next();
+        }),
+      );
+    }
+
+    let closeListeners = -1;
+    let errorListeners = -1;
+    app.use(
+      fromNodeMiddleware((_req, res) => {
+        closeListeners = res.listenerCount("close");
+        errorListeners = res.listenerCount("error");
+        res.end("ok");
+      }),
+    );
+
+    const res = await request.get("/");
+    expect(res.status).toBe(200);
+    expect(res.text).toBe("ok");
+    expect(closeListeners).toBe(0);
+    expect(errorListeners).toBe(0);
+  });
+
+  it("cleans up response listeners when middleware passes an error to next() synchronously", async () => {
+    let capturedRes: any;
+    app.use(
+      fromNodeMiddleware((_req, res, next) => {
+        capturedRes = res;
+        next(createError({ statusCode: 400, statusMessage: "Bad Request" }));
+      }),
+    );
+
+    const res = await request.get("/");
+    expect(res.status).toBe(400);
+    expect(capturedRes.listenerCount("close")).toBe(0);
+    expect(capturedRes.listenerCount("error")).toBe(0);
+  });
+
+  it("cleans up response listeners when middleware calls next() asynchronously", async () => {
+    let closeListeners = -1;
+    let errorListeners = -1;
+    app.use(
+      fromNodeMiddleware((_req, _res, next) => {
+        setTimeout(() => next(), 5);
+      }),
+    );
+    app.use(
+      fromNodeMiddleware((_req, res) => {
+        closeListeners = res.listenerCount("close");
+        errorListeners = res.listenerCount("error");
+        res.end("ok");
+      }),
+    );
+
+    const res = await request.get("/");
+    expect(res.status).toBe(200);
+    expect(res.text).toBe("ok");
+    expect(closeListeners).toBe(0);
+    expect(errorListeners).toBe(0);
+  });
+
   it("calls onRequest and onResponse", async () => {
     app.use(eventHandler(() => Promise.resolve("Hello World!")));
     await request.get("/foo");
