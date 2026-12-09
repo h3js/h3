@@ -448,7 +448,17 @@ export function getRequestHost(event: HTTPEvent, opts: { xForwardedHost?: boolea
       return xForwardedHost;
     }
   }
-  return event.req.headers.get("host") || "";
+  const host = event.req.headers.get("host");
+  if (host) {
+    return host;
+  }
+  // HTTP/2 carries the authority in the `:authority` pseudo-header, which is
+  // not exposed by the Headers API. The request URL remains absolute.
+  try {
+    return new URL(event.req.url).host;
+  } catch {
+    return "";
+  }
 }
 
 /**

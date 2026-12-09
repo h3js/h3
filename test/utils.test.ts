@@ -15,6 +15,7 @@ import {
   raw,
   writeEarlyHints,
 } from "../src/index.ts";
+import type { HTTPEvent } from "../src/event.ts";
 import { describeMatrix } from "./_setup.ts";
 
 describeMatrix("utils", (t, { it, describe, expect }) => {
@@ -292,6 +293,15 @@ describeMatrix("utils", (t, { it, describe, expect }) => {
         headers: { "x-forwarded-host": "first.com, second.com" },
       });
       expect(await res.text()).toBe("first.com");
+    });
+
+    it("falls back to the request URL when the host header is absent", () => {
+      // HTTP/2 puts the authority in a pseudo-header that Headers does not expose.
+      const event = {
+        req: new Request("https://example.com/path"),
+      } as unknown as HTTPEvent;
+      expect(event.req.headers.get("host")).toBeNull();
+      expect(getRequestHost(event)).toBe("example.com");
     });
   });
 
