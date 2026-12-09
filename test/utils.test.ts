@@ -278,6 +278,16 @@ describeMatrix("utils", (t, { it, describe, expect }) => {
       expect(await res.text()).toBeTruthy();
     });
 
+    // HTTP/2 requests carry the host as the `:authority` pseudo-header, which ends up only in the request url
+    it.skipIf(t.target === "node")(
+      "falls back to the request url without a host header",
+      async () => {
+        t.app.get("/", (event) => getRequestHost(event));
+        const res = await t.fetch("http://example.com:3000/");
+        expect(await res.text()).toBe("example.com:3000");
+      },
+    );
+
     it("uses x-forwarded-host when enabled", async () => {
       t.app.get("/", (event) => getRequestHost(event, { xForwardedHost: true }));
       const res = await t.fetch("/", {
