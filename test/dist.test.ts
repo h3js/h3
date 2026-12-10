@@ -1,5 +1,9 @@
-import { describe, it, expect, beforeAll } from "vitest";
-import { existsSync } from "node:fs";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Every other test in this suite runs against `src`, so whatever the bundler
 // changes on the way to `dist` is invisible to it. That gap shipped a real bug:
@@ -58,4 +62,62 @@ describe.skipIf(!existsSync(distDir))("built output (dist/)", () => {
       });
     });
   }
+
+  // Consumers with `skipLibCheck: false` typecheck the emitted `.d.mts`, which
+  // the repo's own `tsc` (lib ESNext, `src`) never sees (#1657).
+  describe("declarations typecheck without skipLibCheck", () => {
+    const repoDir = fileURLToPath(new URL("..", import.meta.url));
+    const tsc = join(repoDir, "node_modules/typescript/bin/tsc");
+    let projectDir: string;
+
+    beforeAll(() => {
+      projectDir = mkdtempSync(join(tmpdir(), "h3-dts-"));
+      // `h3` is linked to the repo, so its dependencies resolve from the repo's `node_modules`.
+      mkdirSync(join(projectDir, "node_modules/@types"), { recursive: true });
+      symlinkSync(repoDir, join(projectDir, "node_modules/h3"), "dir");
+      symlinkSync(
+        join(repoDir, "node_modules/@types/node"),
+        join(projectDir, "node_modules/@types/node"),
+        "dir",
+      );
+      writeFileSync(
+        join(projectDir, "index.ts"),
+        [
+          `import { H3, HTTPError, type H3Event } from "h3";`,
+          `export const app = new H3().get("/", (event: H3Event) => event.url.pathname);`,
+          `export const isError = (value: unknown): boolean => HTTPError.isError(value);`,
+        ].join("\n"),
+      );
+    });
+
+    afterAll(() => {
+      rmSync(projectDir, { recursive: true, force: true });
+    });
+
+    for (const lib of ["ES2022", "ESNext"]) {
+      it(`lib ${lib}`, () => {
+        const tsconfig = join(projectDir, `tsconfig.${lib}.json`);
+        writeFileSync(
+          tsconfig,
+          JSON.stringify({
+            compilerOptions: {
+              target: lib,
+              lib: [lib, "DOM", "DOM.Iterable"],
+              module: "NodeNext",
+              moduleResolution: "NodeNext",
+              strict: true,
+              noImplicitOverride: true,
+              skipLibCheck: false,
+              noEmit: true,
+              types: ["node"],
+            },
+            files: ["index.ts"],
+          }),
+        );
+        const result = spawnSync(process.execPath, [tsc, "-p", tsconfig], { encoding: "utf8" });
+        expect(result.stdout + result.stderr).toBe("");
+        expect(result.status).toBe(0);
+      });
+    }
+  });
 });
