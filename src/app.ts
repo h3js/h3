@@ -1,4 +1,4 @@
-import { joinURL, parseURL, withoutTrailingSlash } from "ufo";
+import { joinURL, parseURL, withoutTrailingSlash, decodePath } from "ufo";
 import type { AdapterOptions as WSOptions, Peer } from "crossws";
 import {
   lazyEventHandler,
@@ -140,8 +140,17 @@ export function createAppEventHandler(stack: Stack, options: AppOptions) {
     event.node.req.originalUrl =
       event.node.req.originalUrl || event.node.req.url || "/";
 
-    // Keep a copy of incoming url
-    const _reqPath = event._path || event.node.req.url || "/";
+    // Preserve the raw (percent-encoded) URL for proxies and Node.js middleware
+    // that expect req.url in its original encoded form (RFC 3986).
+    const _rawReqUrl = event.node.req.url || "/";
+
+    // Decode percent-encoded path segments to prevent auth bypass via encoding tricks.
+    // Only decode the path portion, not the query string, to avoid double-decoding.
+    const _reqPath = _decodePath(event._path || _rawReqUrl);
+    event._path = _reqPath;
+
+    // Fast path: skip raw tracking when URL had nothing to decode
+    const _needsRawUrl = _reqPath !== _rawReqUrl;
 
     // Layer path is the path without the prefix
     let _layerPath: string;
@@ -167,9 +176,14 @@ export function createAppEventHandler(stack: Stack, options: AppOptions) {
         continue;
       }
 
-      // 3. Update event path with layer path
+      // 3. Update event path (decoded for h3 internal routing)
+      // and req.url (raw encoded for HTTP proxies and Node.js middleware)
       event._path = _layerPath;
-      event.node.req.url = _layerPath;
+      event.node.req.url = _needsRawUrl
+        ? layer.route.length > 1
+          ? _rawReqUrl.slice(layer.route.length) || "/"
+          : _rawReqUrl
+        : _layerPath;
 
       // 4. Handle request
       const val = await layer.handler(event);
@@ -338,6 +352,17 @@ function cachedFn<T>(fn: () => T): () => T {
     }
     return cache;
   };
+}
+
+function _decodePath(url: string): string {
+  const qIndex = url.indexOf("?");
+  const path = qIndex === -1 ? url : url.slice(0, qIndex);
+  const query = qIndex === -1 ? "" : url.slice(qIndex);
+  // Preserve %25 (encoded %) to avoid unintended double-decoding
+  const decodedPath = path.includes("%25")
+    ? decodePath(path.replace(/%25/g, "%2525"))
+    : decodePath(path);
+  return decodedPath + query;
 }
 
 function websocketOptions(
