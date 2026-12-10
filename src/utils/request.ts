@@ -431,7 +431,7 @@ export function assertMethod(
  *
  * If `xForwardedHost` is `true`, it will use the `x-forwarded-host` header if it exists.
  *
- * If no host header is found, it will return an empty string.
+ * Without a host header, as in HTTP/2 requests, it falls back to the host of the request URL, and else returns an empty string.
  *
  * **Security:** The returned host reflects the client-supplied `Host` (or
  * `X-Forwarded-Host`) header and can be spoofed. Do not trust it for security
@@ -452,7 +452,13 @@ export function getRequestHost(event: HTTPEvent, opts: { xForwardedHost?: boolea
       return xForwardedHost;
     }
   }
-  return event.req.headers.get("host") || "";
+  const host = event.req.headers.get("host");
+  if (host) {
+    return host;
+  }
+  const url =
+    (event as H3Event).url || (URL.canParse(event.req.url) ? new URL(event.req.url) : undefined);
+  return url?.host || "";
 }
 
 /**
