@@ -3,6 +3,7 @@ import createConnectApp from "connect";
 import { createElement } from "react";
 import * as reactDom from "react-dom/server";
 import { Hono } from "hono";
+import { mount as honoMount } from "hono/mount";
 import { Elysia } from "elysia";
 import {
   H3,
@@ -48,7 +49,10 @@ describeMatrix("integrations", (t, { it, expect, describe }) => {
     });
 
     it("can mount h3 in hono", async () => {
-      const honoApp = new Hono().mount("/h3", new H3().get("/test", () => "Hello H3!").fetch);
+      const honoApp = new Hono().all(
+        "/h3/*",
+        honoMount(new H3().get("/test", () => "Hello H3!").fetch),
+      );
       const res = await honoApp.request("/h3/test");
       expect(await res.text()).toBe("Hello H3!");
     });
