@@ -440,6 +440,12 @@ export function sendStream(
       )
       .then(() => {
         event.node.res.end();
+      })
+      .catch((error) => {
+        // Client disconnected: the source stream is cancelled, not an error
+        if (!abortController.signal.aborted) {
+          throw error;
+        }
       });
   }
 
