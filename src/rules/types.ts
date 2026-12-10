@@ -45,7 +45,13 @@ export interface CacheRuleOptions {
    * uncached.
    */
   maxBodySize?: number;
-  /** Only handle conditional headers (304 responses) without caching full responses. */
+  /**
+   * Only handle conditional headers (304 responses) without caching full responses.
+   *
+   * The handler runs on every request with the original request, credentials
+   * included; with `maxAge`, the response is still marked `public`. Set
+   * `Cache-Control: private` in the handler for per-user responses.
+   */
   headersOnly?: boolean;
   /**
    * Headers that vary the cache key and response `Vary`. Authorization headers
