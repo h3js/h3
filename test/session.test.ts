@@ -130,6 +130,18 @@ describeMatrix("session", (t, { it, expect }) => {
     expect(result.headers.get("vary")).toBe("accept-encoding, cookie");
   });
 
+  it("varies by cookie on error responses after a cookie-backed session is read", async () => {
+    t.app.get("/read-then-throw", async (event) => {
+      await getSession(event, sessionConfig);
+      throw new HTTPError({ status: 403 });
+    });
+
+    const result = await t.fetch("/read-then-throw", { headers: { Cookie: cookie } });
+
+    expect(result.status).toBe(403);
+    expect(result.headers.get("vary")).toBe("cookie");
+  });
+
   it("clearSession sets maxAge=0 to delete cookie", async () => {
     t.app.get("/clear", async (event) => {
       await clearSession(event, sessionConfig);

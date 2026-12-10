@@ -234,14 +234,20 @@ export async function getSession<T extends SessionData = SessionData>(
   return session;
 }
 
+/**
+ * The response depends on the session cookie: declare it in `Vary` so a shared
+ * cache keyed by URL does not serve it to another client. Staged on error
+ * headers too, since error responses only receive those.
+ */
 function appendVaryCookie(event: HTTPEvent): void {
-  const headers = (event as H3Event).res?.headers;
-  if (!headers) {
+  const res = (event as H3Event).res;
+  if (!res) {
     return;
   }
-  const vary = headers.get("vary") || "";
-  if (!/(?:^|,)\s*(?:\*|cookie)\s*(?:,|$)/i.test(vary)) {
-    headers.append("vary", "cookie");
+  for (const headers of [res.headers, res.errHeaders]) {
+    if (!/(?:^|,)\s*(?:\*|cookie)\s*(?:,|$)/i.test(headers.get("vary") || "")) {
+      headers.append("vary", "cookie");
+    }
   }
 }
 
