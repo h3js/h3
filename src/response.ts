@@ -242,40 +242,17 @@ function prepareResponse(
     : val;
 }
 
-// `Set-Cookie` and `Server-Timing` are lists: keep the response's own entries and append
-// the staged ones.
+// `Set-Cookie`, `Server-Timing` and `Vary` are lists: keep the response's own entries and
+// append the staged ones.
 function mergeHeaders(base: HeadersInit, overrides: Headers, target = new Headers(base)): Headers {
   for (const [name, value] of overrides) {
-    if (name === "set-cookie" || name === "server-timing") {
+    if (name === "set-cookie" || name === "server-timing" || name === "vary") {
       target.append(name, value);
-    } else if (name === "vary") {
-      const existing = target.get(name);
-      target.set(name, existing === null ? value : mergeVary(existing, value));
     } else {
       target.set(name, value);
     }
   }
   return target;
-}
-
-function mergeVary(existing: string, incoming: string): string {
-  const seen = new Set<string>();
-  const values: string[] = [];
-  for (const part of `${existing},${incoming}`.split(",")) {
-    const token = part.trim();
-    if (!token) {
-      continue;
-    }
-    if (token === "*") {
-      return "*";
-    }
-    const lower = token.toLowerCase();
-    if (!seen.has(lower)) {
-      seen.add(lower);
-      values.push(token);
-    }
-  }
-  return values.join(", ");
 }
 
 const frozen =
