@@ -4,7 +4,7 @@ import { fromNodeHandler } from "../src/adapters.ts";
 import { withBase } from "../src/utils/base.ts";
 import { HTTPError } from "../src/error.ts";
 import { onError, onResponse } from "../src/utils/middleware.ts";
-import { onDispose } from "../src/index.ts";
+import { HTTPResponse, onDispose } from "../src/index.ts";
 import { setCookie } from "../src/utils/cookie.ts";
 import { handleCors } from "../src/utils/cors.ts";
 import { describeMatrix } from "./_setup.ts";
@@ -634,5 +634,46 @@ describeMatrix("app", (t, { it, expect }) => {
     });
     const res = await t.fetch("/multi");
     expect(res.headers.getSetCookie()).toEqual(["a=1; Path=/", "b=2; Path=/", "staged=s; Path=/"]);
+  });
+
+  it("merges prepared Vary with a returned Response's own Vary", async () => {
+    t.app.use((event) => {
+      event.res.headers.append("Vary", "Accept-Encoding");
+    });
+    const shared = new Response("hi", { headers: { Vary: "Cookie" } });
+    t.app.get("/", () => shared);
+
+    const res = await t.fetch("/");
+    expect(res.headers.get("vary")).toBe("Cookie, Accept-Encoding");
+    expect(shared.headers.get("vary")).toBe("Cookie");
+  });
+
+  it("merges CORS Vary: origin with a returned Response's own Vary", async () => {
+    t.app.use((event) => {
+      handleCors(event, { origin: ["https://example.com"] });
+    });
+    t.app.get("/", () => new Response("hi", { headers: { Vary: "Cookie" } }));
+
+    const res = await t.fetch("/", { headers: { origin: "https://example.com" } });
+    expect(res.headers.get("vary")).toBe("Cookie, origin");
+  });
+
+  it("merges prepared Vary with HTTPResponse and error Response errHeaders", async () => {
+    t.app.get("/http-res", (event) => {
+      event.res.headers.append("Vary", "Accept-Encoding");
+      return new HTTPResponse("hi", { headers: { Vary: "Cookie" } });
+    });
+    t.app.get("/err-res", (event) => {
+      event.res.headers.set("vary", "Accept-Encoding");
+      event.res.errHeaders.set("vary", "Origin");
+      return new Response("denied", { status: 401, headers: { Vary: "Cookie" } });
+    });
+
+    const httpRes = await t.fetch("/http-res");
+    expect(httpRes.headers.get("vary")).toBe("Cookie, Accept-Encoding");
+
+    const errRes = await t.fetch("/err-res");
+    expect(errRes.status).toBe(401);
+    expect(errRes.headers.get("vary")).toBe("Cookie, Origin");
   });
 });
