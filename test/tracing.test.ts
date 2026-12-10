@@ -1262,3 +1262,44 @@ describe("wrapHandlerWithTracing", () => {
     }
   });
 });
+
+describe("wrapMiddlewareWithTracing", () => {
+  it("wraps a middleware so middleware traces are emitted and next() still runs", async () => {
+    const listener = createTracingListener();
+    const { H3 } = await import("../src/h3.ts");
+    const { wrapMiddlewareWithTracing } = await import("../src/tracing.ts");
+
+    try {
+      const app = new H3();
+      const calls: string[] = [];
+      const middleware = wrapMiddlewareWithTracing((_event, next) => {
+        calls.push("middleware");
+        return next();
+      });
+      // No tracing plugin is registered: the trace comes from the wrapper alone.
+      app["~middleware"].push(middleware);
+      app.get("/test", () => "ok");
+
+      const res = await app.request("/test");
+      expect(await res.text()).toBe("ok");
+      expect(calls).toEqual(["middleware"]);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      const middlewareEvents = listener.events.filter(
+        (e) => e.asyncStart?.data.type === "middleware",
+      );
+      expect(middlewareEvents.length).toBe(1);
+      expect(middlewareEvents[0].asyncStart?.data.event.url.pathname).toBe("/test");
+    } finally {
+      listener.cleanup();
+    }
+  });
+
+  it("is idempotent — wrapping twice returns the same wrapper", async () => {
+    const { wrapMiddlewareWithTracing } = await import("../src/tracing.ts");
+
+    const wrapped = wrapMiddlewareWithTracing((_event, next) => next());
+    expect(wrapMiddlewareWithTracing(wrapped)).toBe(wrapped);
+    expect((wrapped as any).__traced__).toBe(true);
+  });
+});
