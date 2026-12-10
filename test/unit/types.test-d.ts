@@ -181,6 +181,23 @@ describe("types", () => {
       expectTypeOf<UnvalidatedReq["headers"]>().toEqualTypeOf<{}>();
     });
 
+    it("returns a promise only when validating", () => {
+      const unvalidated = defineValidatedHandler({ handler: () => "ok" });
+      expectTypeOf<ReturnType<typeof unvalidated>>().toEqualTypeOf<string>();
+
+      const validated = defineValidatedHandler({
+        validate: { body: z.object({ title: z.string() }) },
+        handler: () => "ok",
+      });
+      expectTypeOf<ReturnType<typeof validated>>().toEqualTypeOf<Promise<string>>();
+
+      const validatedAsync = defineValidatedHandler({
+        validate: { body: z.object({ title: z.string() }) },
+        handler: async () => "ok",
+      });
+      expectTypeOf<ReturnType<typeof validatedAsync>>().toEqualTypeOf<Promise<string>>();
+    });
+
     it("handlers with a concrete request type can be registered on an app", () => {
       const validated = defineValidatedHandler({
         validate: { body: z.object({ title: z.string() }) },
