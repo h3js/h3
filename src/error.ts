@@ -126,7 +126,10 @@ export class HTTPError<DataT = unknown> extends Error implements ErrorBody<DataT
    * Requiring a `status` rejects unrelated errors named `HTTPError` (e.g. from fetch clients like `ky` or `got`), while
    * still accepting HTTPError-shaped errors from other packages (e.g. srvx `BodyTooLargeError`).
    */
-  static override isError(input: any): input is HTTPError {
+  // No `override`: `Error.isError` only exists in the ESNext lib, and the emitted
+  // declaration would fail to typecheck for consumers on older libs (#1657).
+  // @ts-ignore TS4114 (noImplicitOverride) under lib ESNext
+  static isError(input: any): input is HTTPError {
     return (
       input instanceof Error && input?.name === "HTTPError" && (input as HTTPError).status > 99
     );
