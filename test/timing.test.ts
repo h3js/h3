@@ -105,7 +105,7 @@ describeMatrix("server-timing", (t, { it, expect }) => {
 
         const res = await t.fetch("/", { method });
         expect(res.status).toBe(503);
-        expect(timingEntries(res)).toEqual(["mw;dur=1", "own;dur=9"]);
+        expect(timingEntries(res)).toEqual(["own;dur=9", "mw;dur=1"]);
       });
 
       it(`keeps staged and Response entries on a ${method} error Response ${hook}`, async () => {
@@ -119,7 +119,7 @@ describeMatrix("server-timing", (t, { it, expect }) => {
 
         const res = await t.fetch("/", { method });
         expect(res.status).toBe(500);
-        expect(timingEntries(res)).toEqual(["mw;dur=1", "own;dur=9"]);
+        expect(timingEntries(res)).toEqual(["own;dur=9", "mw;dur=1"]);
       });
 
       it(`keeps staged and Response entries on a ${method} success Response ${hook}`, async () => {
@@ -133,7 +133,7 @@ describeMatrix("server-timing", (t, { it, expect }) => {
 
         const res = await t.fetch("/", { method });
         expect(res.status).toBe(200);
-        expect(timingEntries(res)).toEqual(["mw;dur=1", "own;dur=9"]);
+        expect(timingEntries(res)).toEqual(["own;dur=9", "mw;dur=1"]);
       });
 
       it(`keeps staged and HTTPResponse entries on a ${method} response ${hook}`, async () => {
@@ -147,7 +147,7 @@ describeMatrix("server-timing", (t, { it, expect }) => {
 
         const res = await t.fetch("/", { method });
         expect(res.status).toBe(200);
-        expect(timingEntries(res)).toEqual(["mw;dur=1", "own;dur=9"]);
+        expect(timingEntries(res)).toEqual(["own;dur=9", "mw;dur=1"]);
       });
     }
   }
@@ -162,7 +162,7 @@ describeMatrix("server-timing", (t, { it, expect }) => {
 
     const res = await t.fetch("/");
     expect(t.hooks.onError).toHaveBeenCalledTimes(1);
-    expect(timingEntries(res)).toEqual(["mw;dur=1", "own;dur=9"]);
+    expect(timingEntries(res)).toEqual(["own;dur=9", "mw;dur=1"]);
   });
 
   it("sends entries set by the onError hook", async () => {
