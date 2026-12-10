@@ -117,24 +117,37 @@ export class H3Core implements H3CoreType {
  * invalidation) — never per request.
  */
 function createDispatcher(app: H3Core): NonNullable<H3Core["~dispatch"]> {
+  // No route matched. When this is the app the event belongs to, mark the miss as final so
+  // `onError()` middleware can render it as a 404. Nested in another app, it stays unmarked
+  // and the outer app keeps falling through to its own routes.
+  const notFound: EventHandler = (event) => {
+    if (event.app === app) {
+      (event as any)[kNotFound] = true;
+    }
+    return kNotFound;
+  };
   if (app["~getMiddleware"] !== H3Core.prototype["~getMiddleware"]) {
     // Compat: a custom `~getMiddleware` (subclass or instance override)
     // can return per-event middleware, which cannot be precomposed.
     return (event, route) =>
-      callMiddleware(event, app["~getMiddleware"](event, route || undefined), routeHandler(route));
+      callMiddleware(
+        event,
+        app["~getMiddleware"](event, route || undefined),
+        routeHandler(route, notFound),
+      );
   }
   const middleware = app["~middleware"];
   if (middleware.length === 0) {
-    return (event, route) => routeHandler(route)(event);
+    return (event, route) => routeHandler(route, notFound)(event);
   }
   const composed = (app["~composed"] ??= composeMiddleware(middleware));
-  return (event, route) => composed(event, routeHandler(route));
+  return (event, route) => composed(event, routeHandler(route, notFound));
 }
 
-function routeHandler(route: MatchedRoute<H3Route> | void): EventHandler {
+function routeHandler(route: MatchedRoute<H3Route> | void, notFound: EventHandler): EventHandler {
   const data = route?.data;
   if (!data) {
-    return NoHandler;
+    return notFound;
   }
   // Route middleware and handler are fixed at registration: compose them once.
   // The composed pair travels with the route object when copied (mount).
