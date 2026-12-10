@@ -1,5 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,56 +76,85 @@ describe.skipIf(!existsSync(distDir))("built output (dist/)", () => {
   describe("declarations typecheck without skipLibCheck", () => {
     const repoDir = fileURLToPath(new URL("..", import.meta.url));
     const tsc = join(repoDir, "node_modules/typescript/bin/tsc");
-    let projectDir: string;
+    const projects: Record<string, string> = {};
 
     beforeAll(() => {
-      projectDir = mkdtempSync(join(tmpdir(), "h3-dts-"));
-      // `h3` is linked to the repo, so its dependencies resolve from the repo's `node_modules`.
-      mkdirSync(join(projectDir, "node_modules/@types"), { recursive: true });
-      symlinkSync(repoDir, join(projectDir, "node_modules/h3"), "dir");
-      symlinkSync(
-        join(repoDir, "node_modules/@types/node"),
-        join(projectDir, "node_modules/@types/node"),
-        "dir",
-      );
-      writeFileSync(
-        join(projectDir, "index.ts"),
+      // `h3` linked to the repo: its dependencies, including the optional
+      // `crossws` peer, resolve from the repo's `node_modules`.
+      projects.crossws = createProject(
+        (dir) => {
+          symlinkSync(repoDir, join(dir, "node_modules/h3"), "dir");
+        },
         [
-          `import { H3, HTTPError, type H3Event } from "h3";`,
-          `export const app = new H3().get("/", (event: H3Event) => event.url.pathname);`,
-          `export const isError = (value: unknown): boolean => HTTPError.isError(value);`,
-        ].join("\n"),
+          // Fails with implicit `any` if the `crossws` types don't resolve.
+          `export const ws = defineWebSocketHandler({ message(peer, message) { peer.send(message.text()); } });`,
+        ],
       );
+      // `h3` installed without the optional `crossws` peer.
+      projects.noCrossws = createProject((dir) => {
+        const pkgDir = join(dir, "node_modules/h3");
+        mkdirSync(pkgDir);
+        cpSync(join(repoDir, "package.json"), join(pkgDir, "package.json"));
+        cpSync(join(repoDir, "dist"), join(pkgDir, "dist"), { recursive: true });
+        for (const dep of ["srvx", "rou3"]) {
+          symlinkSync(join(repoDir, "node_modules", dep), join(dir, "node_modules", dep), "dir");
+        }
+      });
     });
 
     afterAll(() => {
-      rmSync(projectDir, { recursive: true, force: true });
+      for (const dir of Object.values(projects)) {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
 
-    for (const lib of ["ES2022", "ESNext"]) {
-      it(`lib ${lib}`, () => {
-        const tsconfig = join(projectDir, `tsconfig.${lib}.json`);
-        writeFileSync(
-          tsconfig,
-          JSON.stringify({
-            compilerOptions: {
-              target: lib,
-              lib: [lib, "DOM", "DOM.Iterable"],
-              module: "NodeNext",
-              moduleResolution: "NodeNext",
-              strict: true,
-              noImplicitOverride: true,
-              skipLibCheck: false,
-              noEmit: true,
-              types: ["node"],
-            },
-            files: ["index.ts"],
-          }),
-        );
-        const result = spawnSync(process.execPath, [tsc, "-p", tsconfig], { encoding: "utf8" });
-        expect(result.stdout + result.stderr).toBe("");
-        expect(result.status).toBe(0);
-      });
+    for (const project of ["crossws", "noCrossws"]) {
+      for (const lib of ["ES2022", "ESNext"]) {
+        it(`${project === "crossws" ? "with" : "without"} crossws, lib ${lib}`, () => {
+          const tsconfig = join(projects[project]!, `tsconfig.${lib}.json`);
+          writeFileSync(
+            tsconfig,
+            JSON.stringify({
+              compilerOptions: {
+                target: lib,
+                lib: [lib, "DOM", "DOM.Iterable"],
+                module: "NodeNext",
+                moduleResolution: "NodeNext",
+                strict: true,
+                noImplicitOverride: true,
+                skipLibCheck: false,
+                noEmit: true,
+                types: ["node"],
+              },
+              files: ["index.ts"],
+            }),
+          );
+          const result = spawnSync(process.execPath, [tsc, "-p", tsconfig], { encoding: "utf8" });
+          expect(result.stdout + result.stderr).toBe("");
+          expect(result.status).toBe(0);
+        });
+      }
+    }
+
+    function createProject(installH3: (dir: string) => void, extraLines: string[] = []): string {
+      const dir = mkdtempSync(join(tmpdir(), "h3-dts-"));
+      mkdirSync(join(dir, "node_modules/@types"), { recursive: true });
+      installH3(dir);
+      symlinkSync(
+        join(repoDir, "node_modules/@types/node"),
+        join(dir, "node_modules/@types/node"),
+        "dir",
+      );
+      writeFileSync(
+        join(dir, "index.ts"),
+        [
+          `import { H3, HTTPError, defineWebSocketHandler, type H3Event } from "h3";`,
+          `export const app = new H3().get("/", (event: H3Event) => event.url.pathname);`,
+          `export const isError = (value: unknown): boolean => HTTPError.isError(value);`,
+          ...extraLines,
+        ].join("\n"),
+      );
+      return dir;
     }
   });
 });
