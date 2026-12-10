@@ -448,7 +448,11 @@ export function getRequestHost(event: HTTPEvent, opts: { xForwardedHost?: boolea
       return xForwardedHost;
     }
   }
-  return event.req.headers.get("host") || URL.parse(event.req.url)?.host || "";
+  return (
+    event.req.headers.get("host") ||
+    ((event as H3Event).url || URL.parse(event.req.url))?.host ||
+    ""
+  );
 }
 
 /**
