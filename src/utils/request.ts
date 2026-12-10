@@ -352,6 +352,8 @@ export function getRequestURL(
  * **NOTE:** This function is not stable and might have edge cases that are not handled properly.
  */
 export function toWebRequest(event: H3Event) {
+  let abortSignal: AbortController | undefined;
+
   return (
     event.web?.request ||
     new Request(getRequestURL(event), {
@@ -360,6 +362,22 @@ export function toWebRequest(event: H3Event) {
       method: event.method,
       headers: event.headers,
       body: getRequestWebStream(event),
+      get signal() {
+        if (!abortSignal) {
+          abortSignal = new AbortController();
+
+          // Listen on the response: the request also closes once its body
+          // has been read, which is not a client disconnect.
+          event.node.res.once("close", () => {
+            if (event.node.req.errored) {
+              abortSignal?.abort(event.node.req.errored);
+            } else if (!event.node.res.writableEnded) {
+              abortSignal?.abort();
+            }
+          });
+        }
+        return abortSignal.signal;
+      },
     })
   );
 }
