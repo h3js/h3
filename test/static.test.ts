@@ -232,6 +232,22 @@ describeMatrix("serve static", (t, { it, expect }) => {
     ).toBe(412);
   });
 
+  it("Handles preconditions (if-match, weak etag)", async () => {
+    t.app.get("/weak.txt", (event) =>
+      serveStatic(event, {
+        getContents: () => "weak",
+        getMeta: () => ({ etag: 'W/"123"' }),
+      }),
+    );
+    // Strong comparison: a weak etag never matches, only `*` does (RFC 9110 §13.1.1).
+    expect((await t.fetch("/weak.txt", { headers: { "if-match": 'W/"123"' } })).status).toBe(412);
+    expect((await t.fetch("/weak.txt", { headers: { "if-match": "*" } })).status).toBe(200);
+    // `If-None-Match` keeps weak comparison.
+    expect((await t.fetch("/weak.txt", { headers: { "if-none-match": '"123"' } })).status).toBe(
+      304,
+    );
+  });
+
   it("Handles preconditions (if-unmodified-since)", async () => {
     const lastModified = new Date(1_700_000_000_000);
     const before = new Date(1_700_000_000_000 - 1000).toUTCString();
