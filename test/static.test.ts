@@ -216,6 +216,66 @@ describeMatrix("serve static", (t, { it, expect }) => {
     expect(await res.text()).toBe("");
   });
 
+  it("Handles preconditions (if-match)", async () => {
+    // RFC 9110 §13.1.1: strong comparison, `*` matches any current representation.
+    expect((await t.fetch("/test.png", { headers: { "if-match": "w/123" } })).status).toBe(200);
+    expect((await t.fetch("/test.png", { headers: { "if-match": '"stale", w/123' } })).status).toBe(
+      200,
+    );
+    expect((await t.fetch("/test.png", { headers: { "if-match": "*" } })).status).toBe(200);
+    const res = await t.fetch("/test.png", { headers: { "if-match": '"stale"' } });
+    expect(res.status).toBe(412);
+    // `If-Match` is checked before `If-None-Match` (RFC 9110 §13.2.2).
+    expect(
+      (await t.fetch("/test.png", { headers: { "if-match": '"stale"', "if-none-match": "w/123" } }))
+        .status,
+    ).toBe(412);
+  });
+
+  it("Handles preconditions (if-match, weak etag)", async () => {
+    t.app.get("/weak.txt", (event) =>
+      serveStatic(event, {
+        getContents: () => "weak",
+        getMeta: () => ({ etag: 'W/"123"' }),
+      }),
+    );
+    // Strong comparison: a weak etag never matches, only `*` does (RFC 9110 §13.1.1).
+    expect((await t.fetch("/weak.txt", { headers: { "if-match": 'W/"123"' } })).status).toBe(412);
+    expect((await t.fetch("/weak.txt", { headers: { "if-match": "*" } })).status).toBe(200);
+    // `If-None-Match` keeps weak comparison.
+    expect((await t.fetch("/weak.txt", { headers: { "if-none-match": '"123"' } })).status).toBe(
+      304,
+    );
+  });
+
+  it("Handles preconditions (if-unmodified-since)", async () => {
+    const lastModified = new Date(1_700_000_000_000);
+    const before = new Date(1_700_000_000_000 - 1000).toUTCString();
+    const fetchWith = (headers: Record<string, string>) => t.fetch("/test.png", { headers });
+
+    expect((await fetchWith({ "if-unmodified-since": lastModified.toUTCString() })).status).toBe(
+      200,
+    );
+    expect((await fetchWith({ "if-unmodified-since": before })).status).toBe(412);
+    expect((await fetchWith({ "if-unmodified-since": "not a date" })).status).toBe(200);
+    // Not HTTP-dates, so ignored (RFC 9110 §13.1.4).
+    expect((await fetchWith({ "if-unmodified-since": "2020-01-01" })).status).toBe(200);
+    expect(
+      (await fetchWith({ "if-unmodified-since": "Mon, 31 Feb 2020 00:00:00 GMT" })).status,
+    ).toBe(200);
+    // Obsolete formats are still accepted (RFC 9110 §5.6.7).
+    expect(
+      (await fetchWith({ "if-unmodified-since": "Sunday, 06-Nov-94 08:49:37 GMT" })).status,
+    ).toBe(412);
+    expect((await fetchWith({ "if-unmodified-since": "Sun Nov  6 08:49:37 1994" })).status).toBe(
+      412,
+    );
+    // Ignored when `If-Match` is present (RFC 9110 §13.1.4).
+    expect((await fetchWith({ "if-match": "w/123", "if-unmodified-since": before })).status).toBe(
+      200,
+    );
+  });
+
   it("Returns 404 if not found", async () => {
     const res = await t.fetch("/404/test.png");
     expect(res.status).toEqual(404);
