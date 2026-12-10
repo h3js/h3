@@ -242,9 +242,11 @@ function prepareResponse(
     : val;
 }
 
+// `Set-Cookie` and `Server-Timing` are lists: keep the response's own entries and append
+// the staged ones.
 function mergeHeaders(base: HeadersInit, overrides: Headers, target = new Headers(base)): Headers {
   for (const [name, value] of overrides) {
-    if (name === "set-cookie") {
+    if (name === "set-cookie" || name === "server-timing") {
       target.append(name, value);
     } else {
       target.set(name, value);

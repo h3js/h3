@@ -50,8 +50,8 @@ describe("benchmark", () => {
     if (process.env.DEBUG) {
       console.log(`Bundle size (defineHandler): ${bundle.bytes} (gzip: ${bundle.gzipSize})`);
     }
-    expect(bundle.bytes).toBeLessThanOrEqual(7050); // <7.05kb
-    expect(bundle.gzipSize).toBeLessThanOrEqual(2870); // <2.87kb
+    expect(bundle.bytes).toBeLessThanOrEqual(7070); // <7.07kb
+    expect(bundle.gzipSize).toBeLessThanOrEqual(2880); // <2.88kb
   });
 });
 
