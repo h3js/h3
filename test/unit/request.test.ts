@@ -108,6 +108,36 @@ describe("requestWithURL", () => {
     await proxied.text();
     expect(() => proxied.clone()).toThrow(TypeError);
   });
+
+  it("preserves non-configurable non-writable own function properties", () => {
+    const req = new Request("http://example.com/a");
+    const calls: Promise<unknown>[] = [];
+    const waitUntil = (promise: Promise<unknown>) => {
+      calls.push(promise);
+    };
+    Object.defineProperties(req, { waitUntil: { value: waitUntil } });
+
+    const proxied = requestWithURL(req, "http://example.com/b");
+    expect(proxied.waitUntil).toBe(waitUntil);
+    const task = Promise.resolve("done");
+    proxied.waitUntil!(task);
+    expect(calls).toEqual([task]);
+  });
+
+  it("still binds configurable own function properties to target", () => {
+    const req = new Request("http://example.com/a");
+    Object.defineProperty(req, "getSelf", {
+      value() {
+        return this;
+      },
+      configurable: true,
+    });
+
+    const proxied = requestWithURL(req, "http://example.com/b") as ServerRequest & {
+      getSelf: () => unknown;
+    };
+    expect(proxied.getSelf()).toBe(req);
+  });
 });
 
 describe("requestWithBaseURL", () => {
