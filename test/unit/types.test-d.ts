@@ -1,8 +1,12 @@
 import type {
+  AuthMiddleware,
   EventHandler,
   EventHandlerRequest,
+  HTTPEvent,
   HTTPHandler,
   H3Event,
+  Middleware,
+  Session,
   RouteDefinition,
   RouteRules,
   TypedHeaders,
@@ -23,6 +27,11 @@ import {
   toEventHandler,
   withBase,
   requireBasicAuth,
+  requireSession,
+  sessionAuth,
+  basicAuth,
+  defineAuthMiddleware,
+  anyAuth,
 } from "../../src/index.ts";
 import {
   appendHeaders,
@@ -539,5 +548,130 @@ describe("basicAuth context", () => {
         { username: string; password?: string; realm: string } | undefined
       >();
     });
+  });
+});
+
+describe("auth guards", () => {
+  type UserData = { user: string };
+  const password = "1234567123456712345671234567123456712345671234567";
+
+  it("auth middlewares are plain middlewares", () => {
+    expectTypeOf(basicAuth({ password: "x" })).toEqualTypeOf<AuthMiddleware>();
+    expectTypeOf(basicAuth({ password: "x" })).toExtend<Middleware>();
+    expectTypeOf(sessionAuth({ password, validate: () => true })).toExtend<Middleware>();
+    expectTypeOf(defineAuthMiddleware({ authenticate: () => true })).toExtend<Middleware>();
+    expectTypeOf(anyAuth([basicAuth({ password: "x" })])).toEqualTypeOf<AuthMiddleware>();
+  });
+
+  it("anyAuth refuses plain middlewares", () => {
+    const plain: Middleware = (_event, next) => next();
+    // @ts-expect-error a plain middleware carries no auth record
+    anyAuth([plain]);
+  });
+
+  it("middleware callbacks receive H3Event", () => {
+    defineAuthMiddleware({
+      authenticate: (event) => {
+        expectTypeOf(event).toEqualTypeOf<H3Event>();
+        return true;
+      },
+      onUnauthenticated: (event) => expectTypeOf(event).toEqualTypeOf<H3Event>(),
+    });
+    basicAuth({
+      validate: (username, password, event) => {
+        expectTypeOf(username).toEqualTypeOf<string>();
+        expectTypeOf(password).toEqualTypeOf<string>();
+        expectTypeOf(event).toEqualTypeOf<H3Event>();
+        return true;
+      },
+      onUnauthenticated: (event) => expectTypeOf(event).toEqualTypeOf<H3Event>(),
+    });
+    sessionAuth<UserData>({
+      password,
+      validate: (session, event) => {
+        expectTypeOf(session).toEqualTypeOf<Session<UserData>>();
+        expectTypeOf(event).toEqualTypeOf<H3Event>();
+        return true;
+      },
+    });
+    anyAuth([basicAuth({ password: "x" })], {
+      onUnauthenticated: (event) => expectTypeOf(event).toEqualTypeOf<H3Event>(),
+    });
+  });
+
+  it("authenticate / validate may be sync or async", () => {
+    defineAuthMiddleware({ authenticate: async () => true });
+    sessionAuth({ password, validate: async () => true });
+    basicAuth({ validate: async () => true });
+    // @ts-expect-error must resolve to a boolean
+    defineAuthMiddleware({ authenticate: () => "yes" });
+  });
+
+  it("requireBasicAuth types `validate`'s event as the event passed in", () => {
+    defineHandler(async (event) => {
+      await requireBasicAuth(event, {
+        validate: (_u, _p, e) => {
+          expectTypeOf(e).toEqualTypeOf<H3Event<EventHandlerRequest>>();
+          return true;
+        },
+      });
+    });
+    const bare = {} as HTTPEvent;
+    expectTypeOf(
+      requireBasicAuth(bare, {
+        validate: (_u, _p, e) => {
+          expectTypeOf(e).toEqualTypeOf<HTTPEvent>();
+          return true;
+        },
+      }),
+    ).toEqualTypeOf<Promise<true>>();
+    requireBasicAuth(bare, {
+      // @ts-expect-error a bare HTTP event has no context
+      validate: (_u, _p, e: H3Event) => !!e.context,
+    });
+  });
+
+  it("requireSession types `validate`'s event as the event passed in", () => {
+    defineHandler(async (event) => {
+      const inferred = await requireSession(event, {
+        password,
+        validate: (session, e) => {
+          expectTypeOf(e).toEqualTypeOf<H3Event<EventHandlerRequest>>();
+          expectTypeOf(session).toEqualTypeOf<Session>();
+          return true;
+        },
+      });
+      expectTypeOf(inferred).toEqualTypeOf<Session>();
+
+      // Explicit session data must not reset the event type
+      const explicit = await requireSession<UserData>(event, {
+        password,
+        validate: (session, e) => {
+          expectTypeOf(e).toEqualTypeOf<H3Event>();
+          expectTypeOf(session).toEqualTypeOf<Session<UserData>>();
+          return true;
+        },
+      });
+      expectTypeOf(explicit).toEqualTypeOf<Session<UserData>>();
+    });
+
+    const bare = {} as HTTPEvent;
+    requireSession(bare, {
+      password,
+      validate: (_session, e) => {
+        expectTypeOf(e).toEqualTypeOf<HTTPEvent>();
+        return true;
+      },
+    });
+    requireSession<UserData>(bare, {
+      password,
+      validate: (session, e) => {
+        expectTypeOf(e).toEqualTypeOf<HTTPEvent>();
+        expectTypeOf(session).toEqualTypeOf<Session<UserData>>();
+        return true;
+      },
+    });
+    // @ts-expect-error `validate` is required
+    requireSession(bare, { password });
   });
 });

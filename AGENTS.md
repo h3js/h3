@@ -75,7 +75,9 @@ src/
 │   ├── body.ts           # readBody, readValidatedBody, assertBodySize
 │   ├── cookie.ts         # getCookie, setCookie, parseCookies, chunked cookies
 │   ├── session.ts        # getSession, useSession, sealSession, ...
+│   ├── session-auth.ts   # requireSession, sessionAuth
 │   ├── auth.ts           # requireBasicAuth, basicAuth
+│   ├── auth-middleware.ts # defineAuthMiddleware, anyAuth
 │   ├── cors.ts           # handleCors, appendCorsHeaders, ...
 │   ├── proxy.ts          # proxy, proxyRequest, fetchWithEvent
 │   ├── ws.ts             # defineWebSocketHandler, defineWebSocket

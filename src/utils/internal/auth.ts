@@ -1,3 +1,5 @@
+import { HTTPError } from "../../error.ts";
+
 const _textEncoder = /* @__PURE__ */ new TextEncoder();
 
 /**
@@ -29,4 +31,29 @@ export function randomJitter(): Promise<void> {
   const jitter = randomBuffer[0] % 100;
 
   return new Promise((resolve) => setTimeout(resolve, jitter));
+}
+
+/**
+ * The 401 every auth guard rejects with, carrying the `WWW-Authenticate` challenges in order.
+ */
+export function unauthenticatedError(challenges: readonly string[]): HTTPError {
+  return new HTTPError({
+    status: 401,
+    statusText: "Authentication required",
+    headers:
+      challenges.length > 0
+        ? challenges.map((challenge): [string, string] => ["www-authenticate", challenge])
+        : undefined,
+  });
+}
+
+/**
+ * Sanitize a realm into an RFC 9110 §5.6.4 quoted-string body.
+ *
+ * Drops characters outside the qdtext/obs-text charset (control chars and
+ * non-Latin-1 code points that would throw when set as a header value) and
+ * escapes DQUOTE and backslash as quoted-pairs.
+ */
+export function quoteRealm(realm: string): string {
+  return realm.replace(/[^\t\x20-\x7E\x80-\xFF]/g, "").replace(/["\\]/g, "\\$&");
 }
