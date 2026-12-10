@@ -122,6 +122,93 @@ describe("handler.ts", () => {
       await expect(promise).rejects.toThrowError("Invalid lazy handler");
       await expect(promise).rejects.toMatchObject({ cause: { resolved: mod } });
     });
+
+    it("should share a pending load between concurrent calls", async () => {
+      const lazyHandler = vi.fn(async (_: H3Event) => "lazy");
+      const load = vi.fn(async () => lazyHandler);
+      const lazyEventHandler = defineLazyEventHandler(load);
+
+      const results = await Promise.all([
+        lazyEventHandler({} as H3Event),
+        lazyEventHandler({} as H3Event),
+        lazyEventHandler({} as H3Event),
+      ]);
+
+      expect(results).toEqual(["lazy", "lazy", "lazy"]);
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(lazyHandler).toHaveBeenCalledTimes(3);
+    });
+
+    it("should load again in calls that joined a failed shared load", async () => {
+      // e.g. on Cloudflare Workers, a load started by a request that was cancelled
+      // rejects in every other request awaiting it
+      const lazyHandler = vi.fn(async (_: H3Event) => "lazy");
+      const load = vi
+        .fn<() => Promise<typeof lazyHandler>>()
+        .mockRejectedValueOnce(new Error("load failed"))
+        .mockResolvedValue(lazyHandler);
+      const lazyEventHandler = defineLazyEventHandler(load);
+
+      const first = lazyEventHandler({} as H3Event);
+      const second = lazyEventHandler({} as H3Event);
+      const third = lazyEventHandler({} as H3Event);
+
+      await expect(first).rejects.toThrowError("load failed");
+      expect(await second).toBe("lazy");
+      expect(await third).toBe("lazy");
+      // the joiners share a single retry
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("should retry a failed shared load only once per call", async () => {
+      const load = vi
+        .fn<() => Promise<never>>()
+        .mockRejectedValueOnce(new Error("first load failed"))
+        .mockRejectedValue(new Error("retry failed"));
+      const lazyEventHandler = defineLazyEventHandler(load);
+
+      const first = lazyEventHandler({} as H3Event);
+      const second = lazyEventHandler({} as H3Event);
+
+      await expect(first).rejects.toThrowError("first load failed");
+      await expect(second).rejects.toThrowError("retry failed");
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("should load again after a failed load", async () => {
+      const lazyHandler = vi.fn(async (_: H3Event) => "lazy");
+      const load = vi
+        .fn<() => Promise<typeof lazyHandler>>()
+        .mockRejectedValueOnce(new Error("load failed"))
+        .mockResolvedValue(lazyHandler);
+      const lazyEventHandler = defineLazyEventHandler(load);
+
+      await expect(lazyEventHandler({} as H3Event)).rejects.toThrowError("load failed");
+      expect(await lazyEventHandler({} as H3Event)).toBe("lazy");
+    });
+
+    it("should not call the loader again once it resolved", async () => {
+      const lazyHandler = vi.fn(async (_: H3Event) => "lazy");
+      const load = vi.fn(() => Promise.resolve(lazyHandler));
+      const lazyEventHandler = defineLazyEventHandler(load);
+
+      await lazyEventHandler({} as H3Event);
+      await lazyEventHandler({} as H3Event);
+
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(lazyHandler).toHaveBeenCalledTimes(2);
+    });
+
+    it("should call the resolved handler directly", async () => {
+      const lazyHandler = vi.fn((_: H3Event) => "lazy");
+      const load = vi.fn(async () => lazyHandler);
+      const lazyEventHandler = defineLazyEventHandler(load);
+
+      expect(await lazyEventHandler({} as H3Event)).toBe("lazy");
+      // no promise hop once loaded: a sync handler's value is returned as is
+      expect(lazyEventHandler({} as H3Event)).toBe("lazy");
+      expect(load).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("defineValidatedHandler", () => {

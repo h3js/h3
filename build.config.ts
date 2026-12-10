@@ -51,6 +51,32 @@ export default defineBuildConfig({
           return ms.toString();
         },
       });
+      config.plugins.push({
+        name: "dts-optional-peers",
+        renderChunk(code, chunk) {
+          if (!chunk.fileName.endsWith(".d.mts")) {
+            return;
+          }
+          return ignoreOptionalPeerImports(code);
+        },
+      });
     },
   },
 });
+
+// `crossws` is an optional peer dependency, but its WebSocket types are re-exported
+// from the main entry. Consumers without it installed and with `skipLibCheck: false`
+// would get TS2307 on the import (#1657), so the emitted declarations suppress it.
+// When `crossws` is installed, the types resolve as usual.
+function ignoreOptionalPeerImports(code: string): string | undefined {
+  const lines = code.split("\n");
+  let changed = false;
+  // Bottom-up so inserted lines don't shift the ones still to check.
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (/\bfrom\s+["']crossws["']/.test(lines[i]!) && !lines[i - 1]?.includes("@ts-ignore")) {
+      lines.splice(i, 0, "// @ts-ignore -- optional peer dependency");
+      changed = true;
+    }
+  }
+  return changed ? lines.join("\n") : undefined;
+}

@@ -144,6 +144,17 @@ describeMatrix("utils", (t, { it, describe, expect }) => {
         `<html><head><meta http-equiv="refresh" content="0; url=https://example.com/&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&amp;foo=bar" /></head></html>`,
       );
     });
+
+    it("percent-encodes non-ASCII characters in location", async () => {
+      t.app.use(() => redirect("/日本語?q=café&x=%20"));
+      const result = await t.fetch("/");
+      expect(result.status).toBe(302);
+      const location = "/%E6%97%A5%E6%9C%AC%E8%AA%9E?q=caf%C3%A9&x=%20";
+      expect(result.headers.get("location")).toBe(location);
+      expect(await result.text()).toBe(
+        `<html><head><meta http-equiv="refresh" content="0; url=${location.replaceAll("&", "&amp;")}" /></head></html>`,
+      );
+    });
   });
 
   describe("redirectBack", () => {
@@ -277,6 +288,16 @@ describeMatrix("utils", (t, { it, describe, expect }) => {
       // In test environments, host header is set by the HTTP client
       expect(await res.text()).toBeTruthy();
     });
+
+    // HTTP/2 requests carry the host as the `:authority` pseudo-header, which ends up only in the request url
+    it.skipIf(t.target === "node")(
+      "falls back to the request url without a host header",
+      async () => {
+        t.app.get("/", (event) => getRequestHost(event));
+        const res = await t.fetch("http://example.com:3000/");
+        expect(await res.text()).toBe("example.com:3000");
+      },
+    );
 
     it("uses x-forwarded-host when enabled", async () => {
       t.app.get("/", (event) => getRequestHost(event, { xForwardedHost: true }));

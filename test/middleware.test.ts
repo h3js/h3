@@ -4,7 +4,7 @@ import { H3 } from "../src/h3.ts";
 import { defineHandler } from "../src/handler.ts";
 import { Hono } from "hono";
 import { toMiddleware } from "../src/middleware.ts";
-import { onResponse } from "../src/index.ts";
+import { onError, onResponse } from "../src/index.ts";
 
 describeMatrix("middleware", (t, { it, expect }) => {
   beforeEach(() => {
@@ -383,5 +383,40 @@ describeMatrix("middleware method scope", (t, { it, expect }) => {
     const res = await t.app.request(req);
     expect(res.status).toBe(200);
     expect(seen).toEqual(["head"]);
+  });
+});
+
+describeMatrix("onError middleware", (t, { it, expect }) => {
+  it("catches unmatched route 404 (#1689)", async () => {
+    t.app.use(onError((error) => new Response(`caught ${error.status}`, { status: 418 })));
+    t.app.get("/ok", () => "ok");
+
+    const res = await t.fetch("/missing");
+    expect(res.status).toBe(418);
+    expect(await res.text()).toBe("caught 404");
+    expect((await t.fetch("/ok")).status).toBe(200);
+  });
+
+  it("keeps the default 404 when the hook returns nothing", async () => {
+    t.app.use(onError(() => {}));
+
+    const res = await t.fetch("/missing");
+    expect(res.status).toBe(404);
+    expect((await res.json()).message).toMatch(
+      /^Cannot find any route matching \[GET\] .*\/missing$/,
+    );
+  });
+
+  it("nested app with onError still falls through to the parent app", async () => {
+    const inner = new H3()
+      .use(onError(() => new Response("inner caught", { status: 418 })))
+      .get("/inner", () => "inner");
+    t.app.use(toMiddleware(inner));
+    t.app.use(onError(() => new Response("outer caught", { status: 418 })));
+    t.app.get("/outer", () => "outer");
+
+    expect(await (await t.fetch("/inner")).text()).toBe("inner");
+    expect(await (await t.fetch("/outer")).text()).toBe("outer");
+    expect(await (await t.fetch("/missing")).text()).toBe("outer caught");
   });
 });

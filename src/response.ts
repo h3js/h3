@@ -137,10 +137,14 @@ function prepareResponse(
   }
 
   if (val === kNotFound) {
-    val = new HTTPError({
+    const body = {
       status: 404,
       message: `Cannot find any route matching [${event.req.method}] ${event.url}`,
-    });
+    };
+    val =
+      config.debug || config.onError
+        ? new HTTPError(body)
+        : new FastResponse(JSON.stringify(body), { status: 404, headers: jsonHeaders });
   }
 
   if (val && val instanceof Error) {
@@ -242,9 +246,11 @@ function prepareResponse(
     : val;
 }
 
+// `Set-Cookie`, `Server-Timing` and `Vary` are lists: keep the response's own entries and
+// append the staged ones.
 function mergeHeaders(base: HeadersInit, overrides: Headers, target = new Headers(base)): Headers {
   for (const [name, value] of overrides) {
-    if (name === "set-cookie") {
+    if (name === "set-cookie" || name === "server-timing" || name === "vary") {
       target.append(name, value);
     } else {
       target.set(name, value);
