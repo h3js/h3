@@ -211,8 +211,11 @@ export async function getSession<T extends SessionData = SessionData>(
         // reseal under idleTimeout to slide the window (see `shouldSlide`). A
         // session that failed to unseal has no id and is replaced below, so
         // resealing it here is wasted work.
-        if (session.id && sessionFromCookie && (legacySeal || shouldSlide(session, config))) {
-          await updateSession(event, config);
+        if (session.id && sessionFromCookie) {
+          appendVaryCookie(event);
+          if (legacySeal || shouldSlide(session, config)) {
+            await updateSession(event, config);
+          }
         }
         return session as Session<T>;
       });
@@ -229,6 +232,23 @@ export async function getSession<T extends SessionData = SessionData>(
   }
 
   return session;
+}
+
+/**
+ * The response depends on the session cookie: declare it in `Vary` so a shared
+ * cache keyed by URL does not serve it to another client. Staged on error
+ * headers too, since error responses only receive those.
+ */
+function appendVaryCookie(event: HTTPEvent): void {
+  const res = (event as H3Event).res;
+  if (!res) {
+    return;
+  }
+  for (const headers of [res.headers, res.errHeaders]) {
+    if (!/(?:^|,)\s*(?:\*|cookie)\s*(?:,|$)/i.test(headers.get("vary") || "")) {
+      headers.append("vary", "cookie");
+    }
+  }
 }
 
 type SessionUpdate<T extends SessionData = SessionData> =
