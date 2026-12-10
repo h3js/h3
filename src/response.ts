@@ -36,26 +36,29 @@ export function toResponse(
   if (onResponse) {
     // onResponse is a terminal side-effect hook (returns void). A throw/rejection here must not
     // escape the lifecycle (onError already ran); absorb and log it (consistent with dispose
-    // callbacks), then still return the already-built response. The hook is invoked inside `.then`
-    // so a synchronous throw is caught too (not just a rejected promise).
-    return Promise.resolve()
-      .then(() => onResponse(response as Response, event))
-      .catch((error) => {
-        if (!config.silent) console.error(error);
-      })
-      .then(
-        () =>
-          ((event as any)[kEventDispose] as DisposeState | undefined)?.observe(
-            response as Response,
-            val,
-          ) ?? (response as Response),
-      );
+    // callbacks), then still return the already-built response. A sync hook runs inline so the
+    // response stays synchronous; the promise chain is only paid for when the hook returns a
+    // thenable (reading `.then` inside `try` so a throwing getter is absorbed too).
+    const logError = (error: unknown) => {
+      if (!config.silent) console.error(error);
+    };
+    try {
+      const hookRes = onResponse(response as Response, event);
+      if (typeof (hookRes as PromiseLike<unknown>)?.then === "function") {
+        return Promise.resolve(hookRes)
+          .catch(logError)
+          .then(() => observeDispose(event, response as Response, val));
+      }
+    } catch (error) {
+      logError(error);
+    }
   }
+  return observeDispose(event, response as Response, val);
+}
+
+function observeDispose(event: H3Event, response: Response, val: unknown): Response {
   return (
-    ((event as any)[kEventDispose] as DisposeState | undefined)?.observe(
-      response as Response,
-      val,
-    ) ?? (response as Response)
+    ((event as any)[kEventDispose] as DisposeState | undefined)?.observe(response, val) ?? response
   );
 }
 
