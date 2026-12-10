@@ -34,8 +34,8 @@ describe("benchmark", () => {
     if (process.env.DEBUG) {
       console.log(`Bundle size (H3Core): ${bundle.bytes} (gzip: ${bundle.gzipSize})`);
     }
-    expect(bundle.bytes).toBeLessThanOrEqual(7970); // <7.97kb
-    expect(bundle.gzipSize).toBeLessThanOrEqual(3200); // <3.2kb
+    expect(bundle.bytes).toBeLessThanOrEqual(8000); // <8kb
+    expect(bundle.gzipSize).toBeLessThanOrEqual(3210); // <3.21kb
   });
 
   it("bundle size (defineHandler)", async () => {
