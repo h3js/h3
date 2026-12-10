@@ -366,9 +366,15 @@ export function toWebRequest(event: H3Event) {
         if (!abortSignal) {
           abortSignal = new AbortController();
 
-          const abort = (err?: any) => abortSignal?.abort(err);
-          event.node.req.once("close", abort);
-          event.node.req.once("end", abort);
+          // Listen on the response: the request also closes once its body
+          // has been read, which is not a client disconnect.
+          event.node.res.once("close", () => {
+            if (event.node.req.errored) {
+              abortSignal?.abort(event.node.req.errored);
+            } else if (!event.node.res.writableEnded) {
+              abortSignal?.abort();
+            }
+          });
         }
         return abortSignal.signal;
       },

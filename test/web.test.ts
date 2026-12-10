@@ -130,4 +130,64 @@ describe("Web Request", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(aborted).toBe(true);
   });
+
+  it("does not abort POST request after its body is read", async () => {
+    let signal: AbortSignal | undefined;
+    let abortedAfterBody: boolean | undefined;
+
+    app.use(
+      "/abort",
+      eventHandler(async (event) => {
+        const req = toWebRequest(event);
+        signal = req.signal;
+        await req.text();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        abortedAfterBody = signal.aborted;
+
+        return new ReadableStream({
+          async pull(controller) {
+            controller.enqueue(new TextEncoder().encode("chunk\n"));
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          },
+        });
+      }),
+    );
+
+    const controller = new AbortController();
+    const response = await client.request({
+      path: "/abort",
+      method: "POST",
+      body: "hello",
+      signal: controller.signal,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(abortedAfterBody).toBe(false);
+
+    controller.abort();
+    await expect(response.body.text()).rejects.toThrow("aborted");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("does not abort after the response is sent", async () => {
+    let signal: AbortSignal | undefined;
+
+    app.use(
+      "/body",
+      eventHandler(async (event) => {
+        const req = toWebRequest(event);
+        signal = req.signal;
+        return await req.text();
+      }),
+    );
+
+    const response = await client.request({
+      path: "/body",
+      method: "POST",
+      body: "hello",
+    });
+    expect(await response.body.text()).toBe("hello");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(signal?.aborted).toBe(false);
+  });
 });
