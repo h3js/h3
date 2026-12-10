@@ -448,11 +448,13 @@ export function getRequestHost(event: HTTPEvent, opts: { xForwardedHost?: boolea
       return xForwardedHost;
     }
   }
-  return (
-    event.req.headers.get("host") ||
-    ((event as H3Event).url || URL.parse(event.req.url))?.host ||
-    ""
-  );
+  const host = event.req.headers.get("host");
+  if (host) {
+    return host;
+  }
+  const url =
+    (event as H3Event).url || (URL.canParse(event.req.url) ? new URL(event.req.url) : undefined);
+  return url?.host || "";
 }
 
 /**

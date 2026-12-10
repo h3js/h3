@@ -219,4 +219,21 @@ describe("getRequestHost", () => {
     expect(getRequestHost(event)).toBe("example.com");
     expect(getRequestHost(event, { xForwardedHost: true })).toBe("evil.com");
   });
+
+  it("returns an empty string when the request url cannot be parsed", () => {
+    const event = { req: { url: "/test", headers: new Headers() } } as any;
+    expect(getRequestHost(event)).toBe("");
+  });
+
+  it("does not depend on URL.parse (missing before Node.js 22.1)", () => {
+    const urlParse = URL.parse;
+    // @ts-expect-error simulate a runtime without URL.parse
+    delete URL.parse;
+    try {
+      const event = makeEvent({}, "https://example.com:3000/test");
+      expect(getRequestHost(event)).toBe("example.com:3000");
+    } finally {
+      URL.parse = urlParse;
+    }
+  });
 });
