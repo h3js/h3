@@ -151,21 +151,38 @@ type MaybePromise<T> = T | Promise<T>;
 export function defineLazyEventHandler<_RequestT extends EventHandlerRequest = EventHandlerRequest>(
   loader: () => MaybePromise<HTTPHandler<_RequestT>>,
 ): EventHandlerWithFetch<ResolvedRequest<_RequestT>> {
-  // Keep only the resolved handler. A pending load is not shared between
-  // requests: on runtimes like Cloudflare Workers it cannot settle once the
-  // request that started it is cancelled, and a failed load should not stick.
   let handler: EventHandler | undefined;
+  let promise: Promise<EventHandler> | undefined;
+  const load = () =>
+    (promise = Promise.resolve(loader()).then(function resolveLazyHandler(r: any) {
+      const resolved = toEventHandler(r) || toEventHandler(r.default);
+      if (typeof resolved !== "function") {
+        throw new TypeError("Invalid lazy handler", { cause: { resolved: r } });
+      }
+      return (handler = resolved);
+    }));
+  // A failed load is never cached. Calls that joined someone else's pending load
+  // retry once with their own: on Cloudflare Workers, a load started by a
+  // request that was cancelled rejects in every other request awaiting it.
+  const run = (p: Promise<EventHandler>, event: H3Event, retry: boolean): Promise<unknown> =>
+    p.then(
+      (h) => h(event),
+      (error) => {
+        if (promise === p) {
+          promise = undefined;
+        }
+        if (!retry) {
+          throw error;
+        }
+        return run(promise || load(), event, false);
+      },
+    );
   return defineHandler(function lazyHandler(event) {
     return handler
       ? handler(event)
-      : Promise.resolve(loader()).then(function resolveLazyHandler(r: any) {
-          const resolved = toEventHandler(r) || toEventHandler(r.default);
-          if (typeof resolved !== "function") {
-            throw new TypeError("Invalid lazy handler", { cause: { resolved: r } });
-          }
-          handler = resolved;
-          return resolved(event);
-        });
+      : promise
+        ? run(promise, event, true)
+        : run(load(), event, false);
   });
 }
 
