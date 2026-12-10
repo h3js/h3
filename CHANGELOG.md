@@ -2,6 +2,130 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v1.15.11
+
+[compare changes](https://github.com/h3js/h3/compare/v1.15.10...v1.15.11)
+
+### 🏡 Chore
+
+- Update defu to 6.1.6 ([6125485](https://github.com/h3js/h3/commit/6125485))
+- Update deps ([4998dd8](https://github.com/h3js/h3/commit/4998dd8))
+- Update cookie-es ([d166186](https://github.com/h3js/h3/commit/d166186))
+
+### ❤️ Contributors
+
+- Pooya Parsa ([@pi0](https://github.com/pi0))
+
+## v1.15.10
+
+[compare changes](https://github.com/h3js/h3/compare/v1.15.9...v1.15.10)
+
+### 🩹 Fixes
+
+- Preserve percent-encoded req.url in app event handler ([#1355](https://github.com/h3js/h3/pull/1355))
+
+### 🏡 Chore
+
+- Update deps ([26fec6f](https://github.com/h3js/h3/commit/26fec6f))
+
+### ❤️ Contributors
+
+- Pooya Parsa ([@pi0](https://github.com/pi0))
+- Sergio Azócar ([@sergioazoc](https://github.com/sergioazoc))
+
+## v1.15.9
+
+[compare changes](https://github.com/h3js/h3/compare/v1.15.7...v1.15.9)
+
+### 🩹 Fixes
+
+- Preserve `%25` in pathname ([1103df6](https://github.com/h3js/h3/commit/1103df6))
+- **static:** Prevent path traversal via double-encoded dot segments (`%252e%252e`) ([c56683d](https://github.com/h3js/h3/commit/c56683d))
+- **sse:** Sanitize carriage returns in event stream data and comments ([ba3c3fe](https://github.com/h3js/h3/commit/ba3c3fe))
+
+### 🏡 Chore
+
+- **release:** V1.15.8 ([e3b9c9e](https://github.com/h3js/h3/commit/e3b9c9e))
+- Update deps ([23045df](https://github.com/h3js/h3/commit/23045df))
+
+### ❤️ Contributors
+
+- Pooya Parsa ([@pi0](https://github.com/pi0))
+
+## v1.15.8
+
+[compare changes](https://github.com/h3js/h3/compare/v1.15.7...v1.15.8)
+
+### 🩹 Fixes
+
+- Preserve `%25` in pathname ([1103df6](https://github.com/h3js/h3/commit/1103df6))
+
+### ❤️ Contributors
+
+- Pooya Parsa ([@pi0](https://github.com/pi0))
+
+## v1.15.7
+
+[compare changes](https://github.com/h3js/h3/compare/v1.15.6...v1.15.7)
+
+### 🩹 Fixes
+
+- **static:** Narrow path traversal check to match `..` as a path segment only ([c049dc0](https://github.com/h3js/h3/commit/c049dc0))
+- **app:** Decode percent-encoded path segments to prevent auth bypass ([313ea52](https://github.com/h3js/h3/commit/313ea52))
+
+### 💅 Refactors
+
+- Remove implicit event handler conversion warning ([#1340](https://github.com/h3js/h3/pull/1340))
+
+### ❤️ Contributors
+
+- Pooya Parsa ([@pi0](https://github.com/pi0))
+- Wind ([@productdevbook](https://github.com/productdevbook))
+
+## v1.15.6
+
+[compare changes](https://github.com/h3js/h3/compare/v1.15.5...v1.15.6)
+
+### 🩹 Fixes
+
+- **sse:** Sanitize newlines in event stream fields to prevent SSE injection ([840ac5c](https://github.com/h3js/h3/commit/840ac5c))
+- **static:** Prevent path traversal via percent-encoded dot segments ([6465e1b](https://github.com/h3js/h3/commit/6465e1b))
+
+### 🏡 Chore
+
+- Update deps ([65da0e4](https://github.com/h3js/h3/commit/65da0e4))
+
+### ❤️ Contributors
+
+- Pooya Parsa ([@pi0](https://github.com/pi0))
+
+## v1.15.5
+
+[compare changes](https://github.com/h3js/h3/compare/v1.15.4...v1.15.5)
+
+### 🩹 Fixes
+
+- **readRawBody:** Fix case-sensitive `Transfer-Encoding` check causing request smuggling risk ([618ccf4](https://github.com/h3js/h3/commit/618ccf4))
+
+### 🏡 Chore
+
+- Update deps ([e2462ec](https://github.com/h3js/h3/commit/e2462ec))
+- Update ci ([c934599](https://github.com/h3js/h3/commit/c934599))
+- Add `test:types` script ([0a4a115](https://github.com/h3js/h3/commit/0a4a115))
+- Update ci ([b4dce71](https://github.com/h3js/h3/commit/b4dce71))
+- Update publish tag to 1.x ([589625c](https://github.com/h3js/h3/commit/589625c))
+- Fix ts issue ([c9ebf80](https://github.com/h3js/h3/commit/c9ebf80))
+- Update deps ([d18c074](https://github.com/h3js/h3/commit/d18c074))
+- Fix more ts/lint issues ([bd92b74](https://github.com/h3js/h3/commit/bd92b74))
+
+### 🤖 CI
+
+- Fix publish tag ([401c9b8](https://github.com/h3js/h3/commit/401c9b8))
+
+### ❤️ Contributors
+
+- Pooya Parsa ([@pi0](https://github.com/pi0))
+
 ## v1.15.4
 
 [compare changes](https://github.com/h3js/h3/compare/v1.15.2...v1.15.4)

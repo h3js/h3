@@ -122,3 +122,63 @@ it("properly formats multiple sse messages", () => {
   ]);
   expect(result).toEqual(`data: hello world\n\nid: 1\ndata: hello world 2\n\n`);
 });
+
+it("sanitizes newlines in event field to prevent SSE injection", () => {
+  const result = formatEventStreamMessage({
+    event: "message\nevent: admin\ndata: INJECTED",
+    data: "legit",
+  });
+  expect(result).toEqual(
+    `event: messageevent: admindata: INJECTED\ndata: legit\n\n`,
+  );
+  expect(result.split("\n").filter((l) => l.startsWith("event:")).length).toBe(
+    1,
+  );
+});
+
+it("sanitizes newlines in id field to prevent SSE injection", () => {
+  const result = formatEventStreamMessage({
+    id: "1\ndata: INJECTED",
+    data: "legit",
+  });
+  expect(result).toEqual(`id: 1data: INJECTED\ndata: legit\n\n`);
+});
+
+it("splits multi-line data into separate data fields", () => {
+  const result = formatEventStreamMessage({
+    data: "line1\nline2\nline3",
+  });
+  expect(result).toEqual(`data: line1\ndata: line2\ndata: line3\n\n`);
+});
+
+it("prevents data field injection of new events", () => {
+  const result = formatEventStreamMessage({
+    data: "hi\n\nevent: system\ndata: INJECTED",
+  });
+  expect(result).toBe(
+    `data: hi\ndata: \ndata: event: system\ndata: data: INJECTED\n\n`,
+  );
+});
+
+it("sanitizes carriage returns in data to prevent SSE injection", () => {
+  const result = formatEventStreamMessage({
+    data: "legit\revent: evil",
+  });
+  // \r should be treated as a line break, not passed through
+  expect(result).toBe(`data: legit\ndata: event: evil\n\n`);
+});
+
+it("sanitizes \\r\\n in data field", () => {
+  const result = formatEventStreamMessage({
+    data: "line1\r\nline2\rline3\nline4",
+  });
+  expect(result).toBe(`data: line1\ndata: line2\ndata: line3\ndata: line4\n\n`);
+});
+
+it("prevents event splitting via \\r\\r in data", () => {
+  const result = formatEventStreamMessage({
+    data: "first\r\rdata: injected",
+  });
+  // Double \r should produce an empty line, not a message boundary
+  expect(result).toBe(`data: first\ndata: \ndata: data: injected\n\n`);
+});
