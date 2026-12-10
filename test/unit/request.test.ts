@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { requestWithURL, requestWithBaseURL, toRequest } from "../../src/utils/request.ts";
-import { getRequestProtocol } from "../../src/index.ts";
+import { getRequestHost, getRequestProtocol } from "../../src/index.ts";
 import type { ServerRequest } from "srvx";
 
 // Minimal fake HTTPEvent for unit-testing getRequestProtocol without a live server
@@ -77,8 +77,36 @@ describe("requestWithURL", () => {
   it("clone() works and keeps overridden url", () => {
     const proxied = requestWithURL(original, "http://example.com/path");
     const cloned = proxied.clone();
-    expect(cloned.url).toBe("http://example.com/base/path");
+    expect(cloned.url).toBe("http://example.com/path");
     expect(cloned.method).toBe("POST");
+    expect(cloned.headers.get("x-test")).toBe("value");
+    expect(cloned instanceof Request).toBe(true);
+    expect(cloned.clone().url).toBe("http://example.com/path");
+  });
+
+  it("clone() tees the body of the source request", async () => {
+    const req = new Request("http://example.com/base/path", { method: "POST", body: "hello" });
+    const proxied = requestWithURL(req, "http://example.com/path");
+    const cloned = proxied.clone();
+    expect(await cloned.text()).toBe("hello");
+    expect(cloned.bodyUsed).toBe(true);
+    expect(proxied.bodyUsed).toBe(false);
+    expect(await proxied.text()).toBe("hello");
+  });
+
+  it("does not add clone() to a target without one", () => {
+    const proxied = requestWithURL(
+      { url: "http://example.com/base" } as any,
+      "http://example.com/",
+    );
+    expect(proxied.clone).toBeUndefined();
+  });
+
+  it("clone() throws once the body is used", async () => {
+    const req = new Request("http://example.com/base/path", { method: "POST", body: "hello" });
+    const proxied = requestWithURL(req, "http://example.com/path");
+    await proxied.text();
+    expect(() => proxied.clone()).toThrow(TypeError);
   });
 });
 
@@ -200,5 +228,40 @@ describe("toRequest", () => {
     const url = new URL(toRequest("//evil.com/api", { headers: { host: "example.com" } }).url);
     expect(url.host).toBe("example.com");
     expect(url.pathname).toBe("//evil.com/api");
+  });
+});
+
+describe("getRequestHost", () => {
+  it("prefers the host header over the request url", () => {
+    const event = makeEvent({ host: "example.com" }, "http://localhost/test");
+    expect(getRequestHost(event)).toBe("example.com");
+  });
+
+  it("falls back to the request url host without a host header (HTTP/2)", () => {
+    const event = makeEvent({}, "https://example.com:3000/test");
+    expect(getRequestHost(event)).toBe("example.com:3000");
+  });
+
+  it("ignores x-forwarded-host in the fallback unless enabled", () => {
+    const event = makeEvent({ "x-forwarded-host": "evil.com" }, "https://example.com/test");
+    expect(getRequestHost(event)).toBe("example.com");
+    expect(getRequestHost(event, { xForwardedHost: true })).toBe("evil.com");
+  });
+
+  it("returns an empty string when the request url cannot be parsed", () => {
+    const event = { req: { url: "/test", headers: new Headers() } } as any;
+    expect(getRequestHost(event)).toBe("");
+  });
+
+  it("does not depend on URL.parse (missing before Node.js 22.1)", () => {
+    const urlParse = URL.parse;
+    // @ts-expect-error simulate a runtime without URL.parse
+    delete URL.parse;
+    try {
+      const event = makeEvent({}, "https://example.com:3000/test");
+      expect(getRequestHost(event)).toBe("example.com:3000");
+    } finally {
+      URL.parse = urlParse;
+    }
   });
 });

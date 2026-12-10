@@ -25,9 +25,10 @@ export interface ReadBodyOptions {
  * Reads request body and tries to parse using JSON.parse or URLSearchParams.
  *
  * By default the body is parsed as JSON (falling back to URL-encoded parsing
- * when the `Content-Type` is `application/x-www-form-urlencoded`). Other body
- * types, such as `multipart/form-data`, must be opted into explicitly via
- * `options.type` and are never auto-detected from the request headers.
+ * when the `Content-Type` is `application/x-www-form-urlencoded`). Requests
+ * with `Content-Type: multipart/form-data` are rejected with
+ * `415 Unsupported Media Type` without reading the body unless `options.type`
+ * is set explicitly (for example `{ type: "formData" }`).
  *
  * @example
  * app.post("/", async (event) => {
@@ -50,7 +51,10 @@ export async function readBody<
   _T = InferEventInput<"body", _Event, T>,
 >(event: _Event, options?: ReadBodyOptions): Promise<undefined | _T> {
   // Media types are case-insensitive (RFC 9110, section 8.3.1).
-  const contentType = (event.req.headers.get("content-type") || "").toLowerCase();
+  const mediaType = (event.req.headers.get("content-type") || "")
+    .split(";", 1)[0]
+    .trim()
+    .toLowerCase();
   const type = options?.type;
 
   // `formData` (multipart or url-encoded) is strictly opt-in: unlike JSON it
@@ -76,6 +80,14 @@ export async function readBody<
     return parseFormData(form) as _T;
   }
 
+  if (!type && mediaType === "multipart/form-data") {
+    throw new HTTPError({
+      status: 415,
+      statusText: "Unsupported Media Type",
+      message: "Multipart bodies are not supported",
+    });
+  }
+
   const text = await event.req.text();
 
   // Text is returned verbatim, including an empty body as `""`.
@@ -87,10 +99,7 @@ export async function readBody<
     return undefined;
   }
 
-  if (
-    type === "urlencoded" ||
-    (!type && contentType.startsWith("application/x-www-form-urlencoded"))
-  ) {
+  if (type === "urlencoded" || (!type && mediaType === "application/x-www-form-urlencoded")) {
     return parseURLEncodedBody(text) as _T;
   }
 

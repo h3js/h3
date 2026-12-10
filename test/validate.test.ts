@@ -1,5 +1,5 @@
 import type { ValidateFunction, ValidateIssues } from "../src/utils/internal/validate.ts";
-import { beforeEach } from "vitest";
+import { beforeEach, vi } from "vitest";
 import { z } from "zod/v4";
 import { readValidatedBody, getValidatedQuery, getValidatedRouterParams } from "../src/index.ts";
 import { describeMatrix } from "./_setup.ts";
@@ -108,6 +108,21 @@ describeMatrix("validate", (t, { it, describe, expect }) => {
         });
         expect(await res.text()).include("Invalid key");
         expect(res.status).toEqual(400);
+      });
+
+      it("rejects multipart/form-data with 415 without invoking the validator", async () => {
+        const validator = vi.fn((data: any) => data);
+        t.app.post("/multipart", (event) => readValidatedBody(event, validator));
+
+        const formData = new FormData();
+        formData.set("field", "value");
+        const res = await t.fetch("/multipart", {
+          method: "POST",
+          body: formData,
+        });
+
+        expect(res.status).toBe(415);
+        expect(validator).not.toHaveBeenCalled();
       });
     });
 
