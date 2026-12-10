@@ -254,7 +254,7 @@ importers:
         version: 'link:'
       h3-nightly:
         specifier: latest
-        version: 2.0.0-20261110-151105-fb2a994(crossws@0.4.17(srvx@1.0.9))(ocache@0.3.2)
+        version: 2.0.0-20261210-234150-bfedaef(crossws@0.4.17(srvx@1.0.9))(ocache@0.3.2)
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -1077,8 +1077,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@rolldown/pluginutils@1.1.1':
-    resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
+  '@rolldown/pluginutils@1.1.2':
+    resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
   '@sinclair/typebox@0.34.52':
     resolution: {integrity: sha512-XiMQh7qqVlxZzcVD+kkGMNGMzcTrDMLWI7S4x7z1MkCkbDPrekpZXEUK0eZqZFMuHQg2a2DZOcDIh9o5v3Gonw==}
@@ -1764,8 +1764,8 @@ packages:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
     engines: {node: '>= 0.4'}
 
-  h3-nightly@2.0.0-20261110-151105-fb2a994:
-    resolution: {integrity: sha512-hFJlUEWRWku+c+6ILqUWzdRE1XIIgxTV1Bchc8pl8YqlgCz2arIHwf1W7RDF9xC0ktpF4WS7Gu0uazucNB7LyQ==}
+  h3-nightly@2.0.0-20261210-234150-bfedaef:
+    resolution: {integrity: sha512-0lYeyMOz8L4FRt/XueBRhqmAdgGmADZWwhlBkxa+1psg5x+LYkMpzRbn8s9l+94fPKyL6pI31Y6RTkiJp6w0Rw==}
     engines: {node: '>=20.19.0'}
     hasBin: true
     peerDependencies:
@@ -2424,8 +2424,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  ws@8.23.2:
+    resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -2862,7 +2862,7 @@ snapshots:
   '@rolldown/binding-win32-x64-msvc@1.4.0':
     optional: true
 
-  '@rolldown/pluginutils@1.1.1': {}
+  '@rolldown/pluginutils@1.1.2': {}
 
   '@sinclair/typebox@0.34.52': {}
 
@@ -3495,7 +3495,7 @@ snapshots:
 
   gopd@1.2.0: {}
 
-  h3-nightly@2.0.0-20261110-151105-fb2a994(crossws@0.4.17(srvx@1.0.9))(ocache@0.3.2):
+  h3-nightly@2.0.0-20261210-234150-bfedaef(crossws@0.4.17(srvx@1.0.9))(ocache@0.3.2):
     dependencies:
       rou3: 1.0.0
       srvx: 1.0.9
@@ -3519,7 +3519,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.23.1
+      ws: 8.23.2
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -3905,7 +3905,7 @@ snapshots:
   rolldown@1.4.0:
     dependencies:
       '@oxc-project/types': 0.161.0
-      '@rolldown/pluginutils': 1.1.1
+      '@rolldown/pluginutils': 1.1.2
     optionalDependencies:
       '@rolldown/binding-android-arm-eabi': 1.4.0
       '@rolldown/binding-android-arm64': 1.4.0
@@ -4130,7 +4130,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.23.1: {}
+  ws@8.23.2: {}
 
   wsl-utils@0.1.0:
     dependencies:
