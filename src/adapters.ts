@@ -61,7 +61,7 @@ export function fromNodeHandler(handler: NodeHandler | NodeMiddleware): EventHan
     }
     const originalUrl = node.req.url;
     node.req.url = url;
-    return (callNodeHandler(handler, node.req, node.res, event) as Promise<unknown>).finally(() => {
+    return callNodeHandler(handler, node.req, node.res, event).finally(() => {
       node.req.url = originalUrl;
     }) as EventHandlerResponse;
   };

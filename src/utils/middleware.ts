@@ -53,7 +53,7 @@ export function onError(hook: (error: HTTPError, event: H3Event) => unknown): Mi
         throw rawError;
       }
       const isHTTPError = HTTPError.isError(rawError);
-      const error = isHTTPError ? (rawError as HTTPError) : new HTTPError(rawError);
+      const error = isHTTPError ? rawError : new HTTPError(rawError);
       if (!isHTTPError) {
         // @ts-expect-error unhandled is readonly for public interface
         error.unhandled = true;

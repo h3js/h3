@@ -32,7 +32,7 @@ export function defineHandler<
 
 export function defineHandler(input: EventHandler | EventHandlerObject): EventHandlerWithFetch {
   if (typeof input === "function") {
-    return handlerWithFetch(input as EventHandler);
+    return handlerWithFetch(input);
   }
   const handler: EventHandler =
     input.handler ||
@@ -191,7 +191,7 @@ function handlerWithFetch<
 //  --- dynamic event handler ---
 
 export function dynamicEventHandler(initial?: EventHandler | FetchableObject): DynamicEventHandler {
-  let current: EventHandler | undefined = toEventHandler(initial);
+  let current = toEventHandler(initial);
   return Object.assign(
     defineHandler(function _dynamicEventHandler(event: H3Event) {
       return current?.(event);

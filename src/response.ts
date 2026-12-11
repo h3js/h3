@@ -24,7 +24,7 @@ export function toResponse(
     return (val as Promise<unknown>).then(
       (resolvedVal) => toResponse(resolvedVal, event, config),
       (r) => toResponse(toError(r), event, config),
-    ) as Promise<Response>;
+    );
   }
 
   let response: Response | Promise<Response>;
@@ -239,11 +239,11 @@ function prepareResponse(
         headers,
         stripBody,
       ) ||
-      (new FastResponse(stripBody ? null : val.body, {
+      new FastResponse(stripBody ? null : val.body, {
         status: val.status,
         statusText: val.statusText,
         headers,
-      }) as Response)
+      })
     );
   }
 
@@ -251,11 +251,11 @@ function prepareResponse(
   // self-consistent for web-mode / service-worker consumers). Covers the
   // in-place merge path above, which previously returned the body intact.
   return event.req.method === "HEAD" && val.body !== null
-    ? (new FastResponse(null, {
+    ? new FastResponse(null, {
         status: val.status,
         statusText: val.statusText,
         headers: val.headers,
-      }) as Response)
+      })
     : val;
 }
 
@@ -377,9 +377,7 @@ function nullBody(method: string, status: number | undefined): boolean | 0 | und
 }
 
 function errorResponse(error: HTTPError, debug?: boolean, errHeaders?: Headers): Response {
-  let headers: Headers = error.headers
-    ? mergeHeaders(jsonHeaders, error.headers)
-    : new Headers(jsonHeaders);
+  let headers = error.headers ? mergeHeaders(jsonHeaders, error.headers) : new Headers(jsonHeaders);
   if (errHeaders) {
     headers = mergeHeaders(headers, errHeaders);
   }

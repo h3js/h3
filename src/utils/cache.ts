@@ -154,7 +154,7 @@ export function withCacheIsolation<T extends (event: H3Event) => unknown>(
     reattachStagedHeaders(event, staged);
     return res;
   }
-  return Object.assign(_handlerWithCacheIsolation, handler) as unknown as CacheIsolatedHandler<T>;
+  return Object.assign(_handlerWithCacheIsolation, handler) as CacheIsolatedHandler<T>;
 }
 
 // The wrapper is async, so it returns a Promise even for a synchronous handler.

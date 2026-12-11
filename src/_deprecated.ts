@@ -105,7 +105,7 @@ export async function readMultipartFormData(event: H3Event): Promise<
         ? {
             name: key,
             type: (value as Blob).type,
-            filename: (value as File).name,
+            filename: value.name,
             data: await (value as Blob).bytes(),
           }
         : { name: key, data: new TextEncoder().encode(value) };
@@ -174,10 +174,10 @@ export function getResponseStatusText(event: H3Event): string {
 export function appendResponseHeader(event: H3Event, name: string, value: string | string[]): void {
   if (Array.isArray(value)) {
     for (const valueItem of value) {
-      event.res.headers.append(name, valueItem!);
+      event.res.headers.append(name, valueItem);
     }
   } else {
-    event.res.headers.append(name, value!);
+    event.res.headers.append(name, value);
   }
 }
 
@@ -190,10 +190,10 @@ export function setResponseHeader(event: H3Event, name: string, value: string | 
   if (Array.isArray(value)) {
     event.res.headers.delete(name);
     for (const valueItem of value) {
-      event.res.headers.append(name, valueItem!);
+      event.res.headers.append(name, valueItem);
     }
   } else {
-    event.res.headers.set(name, value!);
+    event.res.headers.set(name, value);
   }
 }
 
@@ -204,7 +204,7 @@ export const setHeader: (event: H3Event, name: string, value: string | string[])
 /** @deprecated Please use `event.res.headers.set(name, value)` */
 export function setResponseHeaders(event: H3Event, headers: Record<string, string>): void {
   for (const [name, value] of Object.entries(headers)) {
-    event.res.headers.set(name, value!);
+    event.res.headers.set(name, value);
   }
 }
 
@@ -252,7 +252,7 @@ export function removeResponseHeader(event: H3Event, name: string): void {
 /** @deprecated Please use `event.res.headers.append(name, value)` */
 export function appendResponseHeaders(event: H3Event, headers: Record<string, string>): void {
   for (const [name, value] of Object.entries(headers)) {
-    appendResponseHeader(event, name, value!);
+    appendResponseHeader(event, name, value);
   }
 }
 

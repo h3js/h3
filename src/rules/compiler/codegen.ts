@@ -172,8 +172,7 @@ function assertSerializableOptions(value: unknown, entry: RouteRuleEntry, path: 
     }
     return;
   }
-  const kind =
-    typeof value === "object" ? (value as object).constructor?.name || "object" : typeof value;
+  const kind = typeof value === "object" ? value.constructor?.name || "object" : typeof value;
   throw new Error(
     `[h3] rules: compiler: \`${entry.name}\` rule for \`${entry.route}\` has a non-JSON-serializable value at \`${path}\` (${kind}) — compiled rule options must survive a JSON round-trip`,
   );

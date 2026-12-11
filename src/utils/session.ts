@@ -219,7 +219,7 @@ export async function getSession<T extends SessionData = SessionData>(
             await updateSession(event, config);
           }
         }
-        return session as Session<T>;
+        return session;
       });
     context.sessions![sessionName][kGetSession] = promise;
     await promise;
@@ -269,7 +269,7 @@ export async function updateSession<T extends SessionData = SessionData>(
 
   // Access current session
   const context = getEventContext<H3EventContext>(event);
-  const session: Session<T> =
+  const session =
     (context.sessions?.[sessionName] as Session<T>) || (await getSession<T>(event, config));
 
   // Update session data if provided
@@ -309,7 +309,7 @@ export async function sealSession<T extends SessionData = SessionData>(
 
   // Access current session
   const context = getEventContext<H3EventContext>(event);
-  const session: Session<T> =
+  const session =
     (context.sessions?.[sessionName] as Session<T>) || (await getSession<T>(event, config));
 
   if (config.idleTimeout) {
@@ -395,7 +395,7 @@ export function clearSession(event: HTTPEvent, config: Partial<SessionConfig>): 
   const context = getEventContext<H3EventContext>(event);
   const sessionName = config.name || DEFAULT_SESSION_NAME;
   if (context.sessions?.[sessionName]) {
-    delete context.sessions![sessionName];
+    delete context.sessions[sessionName];
   }
   if ((event as H3Event).res && config.cookie !== false) {
     deleteChunkedCookie(event as H3Event, sessionName, {

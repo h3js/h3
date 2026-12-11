@@ -1,5 +1,4 @@
 import type { H3Event } from "../event.ts";
-import type { H3EventContext } from "../types/context.ts";
 
 /**
  * Append a `Server-Timing` entry to the response.
@@ -35,7 +34,7 @@ export function setServerTiming(
     (opts?.dur !== undefined ? `;dur=${opts.dur}` : "");
   event.res.headers.append("server-timing", value);
   event.res.errHeaders.append("server-timing", value);
-  const ctx = event.context as H3EventContext;
+  const ctx = event.context;
   if (!Array.isArray(ctx.timing)) {
     ctx.timing = [];
   }
