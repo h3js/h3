@@ -7,6 +7,7 @@ import { onError, onResponse } from "../src/utils/middleware.ts";
 import { HTTPResponse, onDispose } from "../src/index.ts";
 import { setCookie } from "../src/utils/cookie.ts";
 import { handleCors } from "../src/utils/cors.ts";
+import { FastResponse } from "srvx";
 import { describeMatrix } from "./_setup.ts";
 
 describeMatrix("app", (t, { it, expect }) => {
@@ -634,6 +635,68 @@ describeMatrix("app", (t, { it, expect }) => {
     });
     const res = await t.fetch("/multi");
     expect(res.headers.getSetCookie()).toEqual(["a=1; Path=/", "b=2; Path=/", "staged=s; Path=/"]);
+  });
+
+  it("serves a reused FastResponse with prepared headers on repeated requests", async () => {
+    // Merging used to read `val.body`, which on Node materializes the `NodeResponse` and locks
+    // its stream: the 2nd request then failed with `ERR_INVALID_STATE` (#1715).
+    const shared = new FastResponse("hello");
+    t.app.get("/shared", (event) => {
+      event.res.headers.set("x-staged", "1");
+      return shared;
+    });
+    for (let i = 0; i < 3; i++) {
+      const res = await t.fetch("/shared");
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-staged")).toBe("1");
+      expect(await res.text()).toBe("hello");
+    }
+    expect(shared.headers.has("x-staged")).toBe(false);
+  });
+
+  it.skipIf(t.target !== "node")(
+    "sends content-length for a FastResponse merged with prepared headers",
+    async () => {
+      t.app.get("/merged", (event) => {
+        event.res.headers.set("x-staged", "1");
+        return new FastResponse("hello");
+      });
+      const res = await t.fetch("/merged");
+      expect(res.headers.get("x-staged")).toBe("1");
+      expect(res.headers.get("content-length")).toBe("5");
+      expect(res.headers.get("transfer-encoding")).toBeNull();
+      expect(res.headers.get("content-type")).toMatch(/^text\/plain/);
+      expect(await res.text()).toBe("hello");
+    },
+  );
+
+  it.skipIf(t.target !== "node")(
+    "releases the body of a FastResponse merged with prepared headers on HEAD",
+    async () => {
+      const cancel = vi.fn();
+      t.app.get("/stream", (event) => {
+        event.res.headers.set("x-staged", "1");
+        return new FastResponse(new ReadableStream({ cancel }));
+      });
+      const res = await t.fetch("/stream", { method: "HEAD" });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-staged")).toBe("1");
+      await vi.waitFor(() => expect(cancel).toHaveBeenCalled());
+    },
+  );
+
+  it("merges prepared Server-Timing and Set-Cookie into a returned FastResponse", async () => {
+    t.app.get("/", (event) => {
+      event.res.headers.append("server-timing", "staged;dur=1");
+      setCookie(event, "staged", "s");
+      const headers = new Headers({ "server-timing": "own;dur=2" });
+      headers.append("set-cookie", "own=1; Path=/");
+      return new FastResponse("hi", { headers });
+    });
+    const res = await t.fetch("/");
+    expect(res.headers.get("server-timing")).toBe("own;dur=2, staged;dur=1");
+    expect(res.headers.getSetCookie()).toEqual(["own=1; Path=/", "staged=s; Path=/"]);
+    expect(await res.text()).toBe("hi");
   });
 
   it("merges prepared Vary with a returned Response's own Vary", async () => {

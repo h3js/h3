@@ -189,8 +189,8 @@ importers:
         specifier: ^1.0.0
         version: 1.0.0
       srvx:
-        specifier: ^1.0.9
-        version: 1.0.9
+        specifier: ^1.0.10
+        version: 1.0.10
     devDependencies:
       '@happy-dom/global-registrator':
         specifier: ^21.0.4
@@ -233,7 +233,7 @@ importers:
         version: 3.1.1
       crossws:
         specifier: ^0.4.17
-        version: 0.4.17(srvx@1.0.9)
+        version: 0.4.17(srvx@1.0.10)
       elysia:
         specifier: ^1.4.32
         version: 1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0)(openapi-types@12.1.3)(typescript@7.0.2)
@@ -254,7 +254,7 @@ importers:
         version: 'link:'
       h3-nightly:
         specifier: latest
-        version: 2.0.0-20261210-234150-bfedaef(crossws@0.4.17(srvx@1.0.9))(ocache@0.3.2)
+        version: 2.0.0-20261211-104956-d2c0164(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2)
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -311,13 +311,13 @@ importers:
     dependencies:
       h3:
         specifier: latest
-        version: 2.0.8(crossws@0.4.17(srvx@1.0.9))(ocache@0.3.2)
+        version: 2.1.0(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2)
 
   playground:
     dependencies:
       h3:
         specifier: ^2.0.8
-        version: 2.0.8(crossws@0.4.17(srvx@1.0.9))(ocache@0.3.2)
+        version: 2.0.8(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2)
 
 packages:
 
@@ -1605,6 +1605,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -1764,8 +1765,8 @@ packages:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
     engines: {node: '>= 0.4'}
 
-  h3-nightly@2.0.0-20261210-234150-bfedaef:
-    resolution: {integrity: sha512-0lYeyMOz8L4FRt/XueBRhqmAdgGmADZWwhlBkxa+1psg5x+LYkMpzRbn8s9l+94fPKyL6pI31Y6RTkiJp6w0Rw==}
+  h3-nightly@2.0.0-20261211-104956-d2c0164:
+    resolution: {integrity: sha512-uJqwxj0GoPRuWqd1iUrx8x9o+vXTpVHL1KrvHRKXN7gxLojPSr/dOD5dxcT5w7ZpVUW+UTFzYHfoRmWq1Js+2w==}
     engines: {node: '>=20.19.0'}
     hasBin: true
     peerDependencies:
@@ -1779,6 +1780,19 @@ packages:
 
   h3@2.0.8:
     resolution: {integrity: sha512-ENuKlF9kC6E6PrvY1PUyE0qkrnnPTIt2/v48uyEEfTVfgoiqBCE0uwwf++2XrWwT1gxjQBDLQ8PAsmZVniKvTw==}
+    engines: {node: '>=20.19.0'}
+    hasBin: true
+    peerDependencies:
+      crossws: ^0.4.12
+      ocache: '>=0.3.0'
+    peerDependenciesMeta:
+      crossws:
+        optional: true
+      ocache:
+        optional: true
+
+  h3@2.1.0:
+    resolution: {integrity: sha512-wyJkpg7aRVmuGetgeHUGzhY69EcF1uyhj8PnOrputSrIdWEiwKL5eGz7ZwaiqhyC0BW/0bQ5bsWGsOZssswbiw==}
     engines: {node: '>=20.19.0'}
     hasBin: true
     peerDependencies:
@@ -2242,8 +2256,8 @@ packages:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
     engines: {node: '>=6.0.0'}
 
-  srvx@1.0.9:
-    resolution: {integrity: sha512-F3Wi32GRJltb2BV7lhLlja8ppkQAFjFLWDCyDvQsRv2kmirPZv92Zju5llHtpN8hroj+9DFkY+5vyHc6lnHMDQ==}
+  srvx@1.0.10:
+    resolution: {integrity: sha512-3kIzb8RHaNTTuQEy/9hgh/UQudSzqYP6kZzyzBBULm1D4kGbgBU867Q/2kCfWS0X3GZuVEgmOKcY0nAXXBePXg==}
     engines: {node: '>=20.16.0'}
     hasBin: true
 
@@ -3261,9 +3275,9 @@ snapshots:
 
   cookie@1.1.1: {}
 
-  crossws@0.4.17(srvx@1.0.9):
+  crossws@0.4.17(srvx@1.0.10):
     optionalDependencies:
-      srvx: 1.0.9
+      srvx: 1.0.10
 
   csstype@3.2.4: {}
 
@@ -3495,20 +3509,28 @@ snapshots:
 
   gopd@1.2.0: {}
 
-  h3-nightly@2.0.0-20261210-234150-bfedaef(crossws@0.4.17(srvx@1.0.9))(ocache@0.3.2):
+  h3-nightly@2.0.0-20261211-104956-d2c0164(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2):
     dependencies:
       rou3: 1.0.0
-      srvx: 1.0.9
+      srvx: 1.0.10
     optionalDependencies:
-      crossws: 0.4.17(srvx@1.0.9)
+      crossws: 0.4.17(srvx@1.0.10)
       ocache: 0.3.2
 
-  h3@2.0.8(crossws@0.4.17(srvx@1.0.9))(ocache@0.3.2):
+  h3@2.0.8(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2):
     dependencies:
       rou3: 1.0.0
-      srvx: 1.0.9
+      srvx: 1.0.10
     optionalDependencies:
-      crossws: 0.4.17(srvx@1.0.9)
+      crossws: 0.4.17(srvx@1.0.10)
+      ocache: 0.3.2
+
+  h3@2.1.0(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2):
+    dependencies:
+      rou3: 1.0.0
+      srvx: 1.0.10
+    optionalDependencies:
+      crossws: 0.4.17(srvx@1.0.10)
       ocache: 0.3.2
 
   happy-dom@21.0.4:
@@ -4003,7 +4025,7 @@ snapshots:
 
   source-map-js@1.3.0: {}
 
-  srvx@1.0.9: {}
+  srvx@1.0.10: {}
 
   statuses@1.5.0: {}
 

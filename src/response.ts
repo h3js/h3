@@ -230,11 +230,21 @@ function prepareResponse(
     // request-scoped headers stick to it permanently, and because `set-cookie` is
     // appended rather than set, one request's session cookie would then be re-emitted to
     // every later client receiving that same object. Build a new response instead.
-    return new FastResponse(nullBody(event.req.method, val.status) ? null : val.body, {
-      status: val.status,
-      statusText: val.statusText,
-      headers: mergeHeaders(val.headers, preparedHeaders),
-    }) as Response;
+    const stripBody = !!nullBody(event.req.method, val.status);
+    const headers = mergeHeaders(val.headers, preparedHeaders);
+    // srvx's Node `FastResponse` copies itself without reading `.body`, which would build the
+    // native `Response` (chunked instead of `content-length`, and a locked stream on reuse).
+    return (
+      (val as { _withHeaders?: (headers: Headers, nullBody?: boolean) => Response })._withHeaders?.(
+        headers,
+        stripBody,
+      ) ||
+      (new FastResponse(stripBody ? null : val.body, {
+        status: val.status,
+        statusText: val.statusText,
+        headers,
+      }) as Response)
+    );
   }
 
   // Strip the body for HEAD requests (runtimes usually do this, but keep
