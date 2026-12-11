@@ -69,14 +69,10 @@ export function getMethod(event: H3Event, defaultMethod = "GET"): string {
 // --- Request Body ---
 
 /** @deprecated Please use `event.req.text()` or `event.req.arrayBuffer()` */
-export function readRawBody(event: H3Event, encoding?: "utf8"): Promise<string | undefined>;
-/** @deprecated Please use `event.req.text()` or `event.req.arrayBuffer()` */
-export function readRawBody(event: H3Event, encoding: false): Promise<Uint8Array | undefined>;
-/** @deprecated Please use `event.req.text()` or `event.req.arrayBuffer()` */
-export function readRawBody(
+export function readRawBody<E extends "utf8" | false = "utf8">(
   event: H3Event,
-  encoding?: "utf8" | false,
-): Promise<string | Uint8Array | undefined>;
+  encoding?: E,
+): E extends false ? Promise<Uint8Array | undefined> : Promise<string | undefined>;
 export function readRawBody(
   event: H3Event,
   encoding: "utf8" | false = "utf8",
