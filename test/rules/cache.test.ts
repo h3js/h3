@@ -854,7 +854,7 @@ describe("cache rule (ocache-backed, h3/rules/cache)", () => {
       const hit = await fetchAs(app, "https://b.com");
 
       expect(miss.headers.get("x-cache")).toBe("MISS");
-      expect(miss.headers.get("vary")).toMatch(/origin/i);
+      expect(miss.headers.get("vary")).toBe("origin");
       expect(hit.headers.get("x-cache")).toBe("HIT");
       expect(hit.headers.get("access-control-allow-origin")).toBe("https://b.com");
       expect(await hit.json()).toEqual({ calls: 1 });
@@ -874,9 +874,9 @@ describe("cache rule (ocache-backed, h3/rules/cache)", () => {
       const hit = await fetchAs(app, "https://b.com");
 
       expect(miss.headers.get("x-cache")).toBe("MISS");
-      expect(miss.headers.get("vary")).toMatch(/accept-language.*origin/i);
+      expect(miss.headers.get("vary")).toBe("accept-language, origin");
       expect(hit.headers.get("x-cache")).toBe("HIT");
-      expect(hit.headers.get("vary")).toMatch(/accept-language/);
+      expect(hit.headers.get("vary")).toBe("accept-language, origin");
       expect(await hit.json()).toEqual({ calls: 1 });
     });
   });

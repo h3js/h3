@@ -119,11 +119,6 @@ function moveVolatileHeaders(res: Response, event: H3Event): Response {
   for (const cookie of cookies) {
     event.res.headers.append("set-cookie", cookie);
   }
-  if (dropVaryOrigin) {
-    // `toResponse` above consumed the staged headers, so the miss response only
-    // keeps what is staged again here — the full `Vary` the client should see.
-    event.res.headers.set("vary", vary);
-  }
   return res;
 }
 
