@@ -45,6 +45,16 @@ export interface H3Config {
    */
   allowMalformedURL?: boolean;
 
+  /**
+   * When enabled, route matching uses a matcher compiled with
+   * `compileRouter` from `rou3/compiler` instead of the rou3 tree walk.
+   * The compiler module is loaded lazily; until it loads (or if loading or
+   * compiling fails, for example under a CSP without `unsafe-eval`), the
+   * tree matcher is used. Routes added or removed after compilation are
+   * picked up by recompiling on the next request.
+   */
+  compiledRouter?: boolean;
+
   plugins?: H3Plugin[];
 
   onRequest?: (event: H3Event) => MaybePromise<void>;

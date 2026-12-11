@@ -14,6 +14,7 @@ import { requestWithBaseURL } from "./utils/request.ts";
 import { hasEmptySegmentAfterBase, normalizeRoute, stripBase } from "./utils/internal/path.ts";
 
 import type { ServerRequest } from "srvx";
+import type { CompiledMatch } from "rou3/compiler";
 import type { H3Config, H3CoreConfig, MatchedRoute, RouterContext } from "./types/h3.ts";
 import type { H3Plugin } from "./plugin.ts";
 import type { H3EventContext } from "./types/context.ts";
@@ -159,11 +160,26 @@ function routeHandler(route: MatchedRoute<H3Route> | void, notFound: EventHandle
 export const H3 = /* @__PURE__ */ (() => {
   class H3 extends H3Core {
     "~rou3": RouterContext;
+    "~compileRouter": typeof import("rou3/compiler").compileRouter | undefined;
+    "~compiledRoute": CompiledMatch<H3Route> | undefined;
+    "~compiledStale" = true;
+    "~compiledFailed" = false;
+    "~compiledRouteCount" = -1;
 
     constructor(config: H3Config = {}) {
       super(config);
       this["~rou3"] = createRouter();
       this.request = this.request.bind(this);
+      if (config.compiledRouter) {
+        import("rou3/compiler")
+          .then((m) => {
+            this["~compileRouter"] = m.compileRouter;
+            this["~compiledStale"] = true;
+          })
+          .catch(() => {
+            this["~compiledFailed"] = true;
+          });
+      }
       config.plugins?.forEach((plugin) => plugin(this as unknown as H3Type));
     }
 
@@ -264,11 +280,28 @@ export const H3 = /* @__PURE__ */ (() => {
     }
 
     override "~findRoute"(_event: H3Event): MatchedRoute<H3Route> | void {
-      const match = findRoute<H3Route>(this["~rou3"], _event.req.method, _event.url.pathname);
-      if (match === undefined && _event.req.method === "HEAD") {
-        // Fall back to the matching GET route (RFC 9110). The method stays "HEAD"
-        // so the response body is stripped by nullBody() in prepareResponse.
-        return findRoute(this["~rou3"], "GET", _event.url.pathname);
+      const method = _event.req.method;
+      const path = _event.url.pathname;
+      if (
+        !this["~compiledFailed"] &&
+        this["~compileRouter"] &&
+        (this["~compiledStale"] || this["~compiledRouteCount"] !== this["~routes"].length)
+      ) {
+        try {
+          this["~compiledRoute"] = this["~compileRouter"]<H3Route>(this["~rou3"]);
+          this["~compiledRouteCount"] = this["~routes"].length;
+          this["~compiledStale"] = false;
+        } catch {
+          this["~compiledFailed"] = true;
+          this["~compiledRoute"] = undefined;
+        }
+      }
+      const compiled = this["~compiledRoute"];
+      const match = compiled
+        ? compiled(method, path)
+        : findRoute<H3Route>(this["~rou3"], method, path);
+      if (match === undefined && method === "HEAD") {
+        return compiled ? compiled("GET", path) : findRoute(this["~rou3"], "GET", path);
       }
       return match;
     }
@@ -276,6 +309,7 @@ export const H3 = /* @__PURE__ */ (() => {
     override "~addRoute"(_route: H3Route): void {
       addRoute(this["~rou3"], _route.method, _route.route!, _route);
       super["~addRoute"](_route);
+      this["~compiledStale"] = true;
     }
 
     use(arg1: unknown, arg2?: unknown, arg3?: unknown): this {

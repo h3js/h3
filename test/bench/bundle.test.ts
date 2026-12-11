@@ -18,8 +18,8 @@ describe("benchmark", () => {
     if (process.env.DEBUG) {
       console.log(`Bundle size (H3): ${bundle.bytes} (gzip: ${bundle.gzipSize})`);
     }
-    expect(bundle.bytes).toBeLessThanOrEqual(27_900); // <27.9kb
-    expect(bundle.gzipSize).toBeLessThanOrEqual(11_150); // <11.15kb
+    expect(bundle.bytes).toBeLessThanOrEqual(28_200); // <28.2kb
+    expect(bundle.gzipSize).toBeLessThanOrEqual(11_300); // <11.3kb
   });
 
   it("bundle size (H3Core)", async () => {
@@ -66,6 +66,7 @@ async function getBundleSize(code: string) {
     outfile: "index.mjs",
     treeShaking: true,
     conditions: ["browser"],
+    external: ["rou3/compiler"],
     logOverride: { "ignored-bare-import": "silent" },
     stdin: {
       contents: code,

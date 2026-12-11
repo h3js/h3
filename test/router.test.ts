@@ -381,6 +381,37 @@ describeMatrix("router", (t, { it, expect, describe }) => {
     });
   });
 
+  describe("compiled route matching", () => {
+    it("matches a route added after the first request", async () => {
+      const before = await t.fetch("/late");
+      expect(before.status).toBe(404);
+
+      t.app.get("/late", () => "late");
+
+      const after = await t.fetch("/late");
+      expect(after.status).toBe(200);
+      expect(await after.text()).toBe("late");
+    });
+
+    it("picks up a more specific route added after the first request", async () => {
+      t.app.get("/dyn/:id", (event) => `id:${event.context.params!.id}`);
+
+      const first = await t.fetch("/dyn/static");
+      expect(await first.text()).toBe("id:static");
+
+      t.app.get("/dyn/static", () => "static");
+
+      const second = await t.fetch("/dyn/static");
+      expect(await second.text()).toBe("static");
+    });
+
+    it("keeps HEAD fallback to the GET route", async () => {
+      const res = await t.fetch("/test", { method: "HEAD" });
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("");
+    });
+  });
+
   describe("encoded route registration", () => {
     // Regression: `event.url.pathname` is canonicalized before routing (needless
     // escapes like `%40` decoded to `@`, see src/event.ts / src/utils/internal/path.ts),
