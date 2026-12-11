@@ -1,6 +1,7 @@
 import { kEventRes, kEventResHeaders } from "../../event.ts";
 import type { H3Event } from "../../event.ts";
 import { isPrivateCacheControl } from "./cache-control.ts";
+import { varyNames } from "./vary.ts";
 
 /**
  * Merge staged headers into a response's own headers, in place. `Set-Cookie`, `Server-Timing`
@@ -61,10 +62,7 @@ export function detachStagedHeaders(event: H3Event): Headers | undefined {
     // are detached with it. Any other name may select what the handler renders
     // (e.g. middleware reading `accept-language` into the context), so the
     // cache must see it and refuse to store an entry it isn't keyed on.
-    const names = vary
-      .split(",")
-      .map((name) => name.trim())
-      .filter(Boolean);
+    const names = varyNames(vary);
     const rest = names.filter((name) => name.toLowerCase() !== "origin");
     if (rest.length > 0) {
       kept.set("vary", rest.join(", "));
