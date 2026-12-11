@@ -431,6 +431,24 @@ describeMatrix("router", (t, { it, expect, describe }) => {
       expect(await head.text()).toBe("");
     });
 
+    it("returns undefined for missing params with compiled matching", async () => {
+      const app = new H3({ compiledRouter: true });
+      let toStringParam: unknown;
+      let idParam: unknown;
+      app.get("/users/:id", (event) => {
+        toStringParam = getRouterParam(event, "toString");
+        idParam = getRouterParam(event, "id");
+        return "ok";
+      });
+      for (let i = 0; i < 200 && !(app as any)["~compileRouter"]; i++) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+
+      await app.fetch(new Request("http://localhost/users/42"));
+      expect(toStringParam).toBeUndefined();
+      expect(idParam).toBe("42");
+    });
+
     it("falls back to the tree matcher when compiling throws", async () => {
       const app = new H3({ compiledRouter: true });
       app.get("/users/:id", (event) => `id:${event.context.params!.id}`);

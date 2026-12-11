@@ -297,11 +297,14 @@ export const H3 = /* @__PURE__ */ (() => {
         }
       }
       const compiled = this["~compiledRoute"];
-      const match = compiled
+      let match = compiled
         ? compiled(method, path)
         : findRoute<H3Route>(this["~rou3"], method, path);
       if (match === undefined && method === "HEAD") {
-        return compiled ? compiled("GET", path) : findRoute(this["~rou3"], "GET", path);
+        match = compiled ? compiled("GET", path) : findRoute(this["~rou3"], "GET", path);
+      }
+      if (compiled && match?.params) {
+        match.params = Object.assign(Object.create(null), match.params);
       }
       return match;
     }
