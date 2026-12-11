@@ -104,9 +104,9 @@ export async function readMultipartFormData(event: H3Event): Promise<
       return typeof value === "object"
         ? {
             name: key,
-            type: (value as Blob).type,
+            type: value.type,
             filename: value.name,
-            data: await (value as Blob).bytes(),
+            data: await value.bytes(),
           }
         : { name: key, data: new TextEncoder().encode(value) };
     }),
