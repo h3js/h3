@@ -59,6 +59,28 @@ describeMatrix("cookies", (t, { it, expect, describe }) => {
 
       expect(await result.text()).toBe("200");
     });
+
+    it("isolates caller mutations and reflects mid-request cookie header updates", async () => {
+      t.app.get("/", (event) => {
+        const first = parseCookies(event);
+        first.session = "tampered";
+        expect(getCookie(event, "session")).toBe("abc");
+
+        event.req.headers.set("cookie", "session=updated; role=admin");
+        expect(getCookie(event, "session")).toBe("updated");
+        expect(getCookie(event, "role")).toBe("admin");
+        expect(getCookie(event, "theme")).toBeUndefined();
+        return "200";
+      });
+
+      const result = await t.fetch("/", {
+        headers: {
+          Cookie: "session=abc; theme=dark",
+        },
+      });
+
+      expect(await result.text()).toBe("200");
+    });
   });
 
   describe("getCookie", () => {

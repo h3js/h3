@@ -12,6 +12,36 @@ const CHUNKED_COOKIE = "__chunked__";
 // The limit is approximately 4KB, but may vary by browser and server. We leave some room to be safe.
 const CHUNKS_MAX_LENGTH = 4000;
 
+const kParsedCookies: unique symbol = /* @__PURE__ */ Symbol("h3.cookies");
+
+interface ParsedCookiesCache {
+  raw: string;
+  parsed: Record<string, string | undefined>;
+}
+
+interface CachedCookiesEvent {
+  [kParsedCookies]?: ParsedCookiesCache;
+}
+
+function _parseCookies(event: HTTPEvent): Record<string, string | undefined> | undefined {
+  const raw = event.req.headers.get("cookie");
+  if (!raw) {
+    return undefined;
+  }
+  const cached = (event as CachedCookiesEvent)[kParsedCookies];
+  if (cached && cached.raw === raw) {
+    return cached.parsed;
+  }
+  const parsed = parseCookie(raw);
+  if (cached) {
+    cached.raw = raw;
+    cached.parsed = parsed;
+  } else if (Object.isExtensible(event)) {
+    (event as CachedCookiesEvent)[kParsedCookies] = { raw, parsed };
+  }
+  return parsed;
+}
+
 /**
  * Parse the request to get HTTP Cookie header string and returning an object of all cookie name-value pairs.
  * @param event {HTTPEvent} H3 event or req passed by h3 handler
@@ -21,7 +51,8 @@ const CHUNKS_MAX_LENGTH = 4000;
  * ```
  */
 export function parseCookies(event: HTTPEvent): Record<string, string | undefined> {
-  return parseCookie(event.req.headers.get("cookie") || "");
+  const cookies = _parseCookies(event);
+  return cookies ? Object.assign(Object.create(null), cookies) : Object.create(null);
 }
 
 /**
@@ -66,7 +97,7 @@ export function getValidatedCookies(
  * ```
  */
 export function getCookie(event: HTTPEvent, name: string): string | undefined {
-  return parseCookies(event)[name];
+  return _parseCookies(event)?.[name];
 }
 
 /**
@@ -152,7 +183,10 @@ export function deleteCookie(
  * ```
  */
 export function getChunkedCookie(event: HTTPEvent, name: string): string | undefined {
-  const cookies = parseCookies(event);
+  const cookies = _parseCookies(event);
+  if (!cookies) {
+    return undefined;
+  }
   const mainCookie = cookies[name];
   if (!mainCookie || !mainCookie.startsWith(CHUNKED_COOKIE)) {
     return mainCookie;
