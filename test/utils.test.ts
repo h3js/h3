@@ -1195,6 +1195,47 @@ describeMatrix("utils", (t, { it, describe, expect }) => {
       expect(res.headers.get("cache-control")).toBe("max-age=30, private, max-age=60");
     });
 
+    const directiveCases = [
+      {
+        name: "ignores `private` inside a quoted argument",
+        cacheControls: ['x="a, private, b"'],
+        expected: 'public, x="a, private, b", max-age=60, s-maxage=60',
+      },
+      {
+        name: "ignores `public` inside a quoted argument",
+        cacheControls: ['x="a, public, b"'],
+        expected: 'public, x="a, public, b", max-age=60, s-maxage=60',
+      },
+      {
+        name: "reads an escaped quote as part of the quoted argument",
+        cacheControls: ['x="a\\", private, b"'],
+        expected: 'public, x="a\\", private, b", max-age=60, s-maxage=60',
+      },
+      {
+        name: "reads an unclosed quote up to the end of the value",
+        cacheControls: ['x="a, private'],
+        expected: 'public, x="a, private, max-age=60, s-maxage=60',
+      },
+      {
+        name: "detects `private` with a quoted argument",
+        cacheControls: ['private="set-cookie"'],
+        expected: 'private="set-cookie", max-age=60',
+      },
+    ];
+
+    for (const { name, cacheControls, expected } of directiveCases) {
+      it(name, async () => {
+        t.app.use((event) => {
+          handleCacheHeaders(event, { maxAge: 60, cacheControls });
+          return "ok";
+        });
+
+        const res = await t.fetch("/");
+
+        expect(res.headers.get("cache-control")).toBe(expected);
+      });
+    }
+
     it("matches a quoted etag whose value contains a comma (#1454)", async () => {
       t.app.use((event) => {
         handleCacheHeaders(event, { etag: '"a,b"' });

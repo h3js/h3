@@ -761,6 +761,18 @@ describeMatrix("app", (t, { it, expect, describe }) => {
         expected: "No-Store",
       },
       {
+        name: "ignores `private` inside a quoted argument of the handler's value",
+        own: 'public, max-age=3600, x="a, private, b"',
+        staged: "public, max-age=0",
+        expected: "public, max-age=0",
+      },
+      {
+        name: "lets a staged no-store win over a handler's unclosed quote",
+        own: 'x="a, private',
+        staged: "no-store",
+        expected: "no-store",
+      },
+      {
         name: "joins both values when both forbid storage",
         own: "no-store",
         staged: "private",

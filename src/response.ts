@@ -1,6 +1,7 @@
 import { FastResponse } from "srvx";
 import { HTTPError } from "./error.ts";
 import { isJSONSerializable } from "./utils/internal/object.ts";
+import { mergeStagedHeaders } from "./utils/internal/staged-headers.ts";
 import { sanitizeStatusCode, sanitizeStatusMessage } from "./utils/sanitize.ts";
 
 import type { H3Config } from "./types/h3.ts";
@@ -207,7 +208,7 @@ function prepareResponse(
       statusText: rawStatusText === undefined ? undefined : sanitizeStatusMessage(rawStatusText),
       headers:
         res.headers && preparedHeaders
-          ? mergeHeaders(res.headers, preparedHeaders)
+          ? mergeStagedHeaders(new Headers(res.headers), preparedHeaders)
           : res.headers || preparedHeaders,
     });
   }
@@ -231,7 +232,7 @@ function prepareResponse(
     // appended rather than set, one request's session cookie would then be re-emitted to
     // every later client receiving that same object. Build a new response instead.
     const stripBody = !!nullBody(event.req.method, val.status);
-    const headers = mergeHeaders(val.headers, preparedHeaders);
+    const headers = mergeStagedHeaders(new Headers(val.headers), preparedHeaders);
     // srvx's Node `FastResponse` copies itself without reading `.body`, which would build the
     // native `Response` (chunked instead of `content-length`, and a locked stream on reuse).
     return (
@@ -257,32 +258,6 @@ function prepareResponse(
         headers: val.headers,
       })
     : val;
-}
-
-// `Set-Cookie`, `Server-Timing` and `Vary` are lists: keep the response's own entries and
-// append the staged ones. Other staged headers replace the response's own.
-function mergeHeaders(base: HeadersInit, overrides: Headers, target = new Headers(base)): Headers {
-  for (const [name, value] of overrides) {
-    if (name === "set-cookie" || name === "server-timing" || name === "vary") {
-      target.append(name, value);
-    } else if (name === "cache-control") {
-      target.set(name, mergeCacheControl(target.get(name), value));
-    } else {
-      target.set(name, value);
-    }
-  }
-  return target;
-}
-
-const RE_NO_STORAGE = /(?:^|,)\s*(?:private|no-store)(?:\s*=|\s*,|\s*$)/i;
-
-// A staged `Cache-Control` never drops a `private` or `no-store` of the response's own: that
-// one wins over a staged value allowing storage, and joins a staged value forbidding it too.
-function mergeCacheControl(own: string | null, staged: string): string {
-  if (!own || own === staged || !RE_NO_STORAGE.test(own)) {
-    return staged;
-  }
-  return RE_NO_STORAGE.test(staged) ? `${own}, ${staged}` : own;
 }
 
 const frozen =
@@ -390,9 +365,12 @@ function nullBody(method: string, status: number | undefined): boolean | 0 | und
 }
 
 function errorResponse(error: HTTPError, debug?: boolean, errHeaders?: Headers): Response {
-  let headers = error.headers ? mergeHeaders(jsonHeaders, error.headers) : new Headers(jsonHeaders);
+  const headers = new Headers(jsonHeaders);
+  if (error.headers) {
+    mergeStagedHeaders(headers, error.headers);
+  }
   if (errHeaders) {
-    headers = mergeHeaders(headers, errHeaders);
+    mergeStagedHeaders(headers, errHeaders);
   }
   return new FastResponse(
     JSON.stringify(

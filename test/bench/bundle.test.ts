@@ -34,8 +34,8 @@ describe("benchmark", () => {
     if (process.env.DEBUG) {
       console.log(`Bundle size (H3Core): ${bundle.bytes} (gzip: ${bundle.gzipSize})`);
     }
-    expect(bundle.bytes).toBeLessThanOrEqual(8300); // <8.3kb
-    expect(bundle.gzipSize).toBeLessThanOrEqual(3360); // <3.36kb
+    expect(bundle.bytes).toBeLessThanOrEqual(8400); // <8.4kb
+    expect(bundle.gzipSize).toBeLessThanOrEqual(3380); // <3.38kb
   });
 
   it("bundle size (defineHandler)", async () => {
@@ -50,8 +50,8 @@ describe("benchmark", () => {
     if (process.env.DEBUG) {
       console.log(`Bundle size (defineHandler): ${bundle.bytes} (gzip: ${bundle.gzipSize})`);
     }
-    expect(bundle.bytes).toBeLessThanOrEqual(7450); // <7.45kb
-    expect(bundle.gzipSize).toBeLessThanOrEqual(3070); // <3.07kb
+    expect(bundle.bytes).toBeLessThanOrEqual(7550); // <7.55kb
+    expect(bundle.gzipSize).toBeLessThanOrEqual(3080); // <3.08kb
   });
 });
 

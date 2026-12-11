@@ -2,6 +2,7 @@ import { defineHandler } from "../handler.ts";
 import { HTTPError } from "../error.ts";
 import { HTTPResponse, toResponse } from "../response.ts";
 import { handleCacheHeaders, withCacheIsolation } from "../utils/cache.ts";
+import { isPrivateCacheControl } from "../utils/internal/cache-control.ts";
 import type { H3Event } from "../event.ts";
 import type { EventHandler } from "../types/handler.ts";
 import type { ServerRequest } from "srvx";
@@ -202,8 +203,6 @@ const savedHeaders = /* @__PURE__ */ new WeakMap<H3Event, HeaderValues>();
 
 const servedCacheControl = /* @__PURE__ */ new WeakMap<H3Event, string>();
 
-const RE_PRIVATE = /(?:^|,)\s*(?:private|no-store)(?:\s*=|\s*,|\s*$)/i;
-
 /** Preserve `private`/`no-store` and explicit opt-out from cache-control synthesis. */
 function withPreservedCacheControl(
   event: H3Event,
@@ -214,7 +213,7 @@ function withPreservedCacheControl(
   sendCacheControl: boolean,
 ): boolean {
   const existing = servedCacheControl.get(event) ?? event.res.headers.get("cache-control");
-  const preserve = !sendCacheControl || (existing !== null && RE_PRIVATE.test(existing));
+  const preserve = !sendCacheControl || (existing !== null && isPrivateCacheControl(existing));
   const matched = handleCacheHeaders(event, conditions);
   if (preserve) {
     if (existing) {
