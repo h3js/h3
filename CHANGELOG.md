@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v2.1.1
+
+[compare changes](https://github.com/h3js/h3/compare/v2.1.0...v2.1.1)
+
+### 🔥 Performance
+
+- **response:** Merge prepared headers without materializing `FastResponse` ([#1722](https://github.com/h3js/h3/pull/1722))
+
+### 🌊 Types
+
+- Drop remaining `as any` casts ([#1720](https://github.com/h3js/h3/pull/1720))
+- Drop redundant type assertions and annotations ([#1721](https://github.com/h3js/h3/pull/1721))
+
+### ❤️ Contributors
+
+- Damian Głowala ([@DamianGlowala](https://github.com/DamianGlowala))
+- Pi0x <x@pi0.io>
+
 ## v2.1.0
 
 [compare changes](https://github.com/h3js/h3/compare/v2.0.8...v2.1.0)

@@ -1,6 +1,6 @@
 {
   "name": "h3",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Minimal H(TTP) framework built for high performance and portability.",
   "homepage": "https://h3.dev",
   "license": "MIT",
