@@ -410,6 +410,42 @@ describeMatrix("router", (t, { it, expect, describe }) => {
       expect(res.status).toBe(200);
       expect(await res.text()).toBe("");
     });
+
+    it("matches, invalidates and falls back to GET for HEAD with compiledRouter enabled", async () => {
+      const app = new H3({ compiledRouter: true });
+      app.get("/users/:id", (event) => `id:${event.context.params!.id}`);
+      for (let i = 0; i < 200 && !(app as any)["~compileRouter"]; i++) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      expect((app as any)["~compileRouter"]).toBeTypeOf("function");
+
+      const res = await app.fetch(new Request("http://localhost/users/42"));
+      expect(await res.text()).toBe("id:42");
+
+      app.get("/late", () => "late");
+      const late = await app.fetch(new Request("http://localhost/late"));
+      expect(await late.text()).toBe("late");
+
+      const head = await app.fetch(new Request("http://localhost/users/42", { method: "HEAD" }));
+      expect(head.status).toBe(200);
+      expect(await head.text()).toBe("");
+    });
+
+    it("falls back to the tree matcher when compiling throws", async () => {
+      const app = new H3({ compiledRouter: true });
+      app.get("/users/:id", (event) => `id:${event.context.params!.id}`);
+      for (let i = 0; i < 200 && !(app as any)["~compileRouter"]; i++) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      (app as any)["~compileRouter"] = () => {
+        throw new Error("eval blocked");
+      };
+
+      const res = await app.fetch(new Request("http://localhost/users/7"));
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("id:7");
+      expect((app as any)["~compiledFailed"]).toBe(true);
+    });
   });
 
   describe("encoded route registration", () => {
