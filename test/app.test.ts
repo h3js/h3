@@ -10,7 +10,7 @@ import { handleCors } from "../src/utils/cors.ts";
 import { FastResponse } from "srvx";
 import { describeMatrix } from "./_setup.ts";
 
-describeMatrix("app", (t, { it, expect }) => {
+describeMatrix("app", (t, { it, expect, describe }) => {
   it("can return JSON directly", async () => {
     t.app.get("/api", (event) => ({ url: event.url.pathname }));
     const res = await t.fetch("/api");
@@ -738,5 +738,70 @@ describeMatrix("app", (t, { it, expect }) => {
     const errRes = await t.fetch("/err-res");
     expect(errRes.status).toBe(401);
     expect(errRes.headers.get("vary")).toBe("Cookie, Origin");
+  });
+
+  describe("merging prepared cache-control", () => {
+    const cases = [
+      {
+        name: "keeps the handler's no-store over a staged public value",
+        own: "no-store",
+        staged: "public, max-age=3600",
+        expected: "no-store",
+      },
+      {
+        name: "keeps the handler's private over a staged public value",
+        own: "private, max-age=60",
+        staged: "public, max-age=3600",
+        expected: "private, max-age=60",
+      },
+      {
+        name: "reads directive names case-insensitively",
+        own: "No-Store",
+        staged: "public, max-age=3600",
+        expected: "No-Store",
+      },
+      {
+        name: "joins both values when both forbid storage",
+        own: "no-store",
+        staged: "private",
+        expected: "no-store, private",
+      },
+      {
+        name: "keeps one copy of an identical value",
+        own: "private, no-store",
+        staged: "private, no-store",
+        expected: "private, no-store",
+      },
+      {
+        name: "lets a staged private win over the handler's public value",
+        own: "public, max-age=3600",
+        staged: "private",
+        expected: "private",
+      },
+      {
+        name: "lets a staged value win when neither forbids storage",
+        own: "max-age=60, s-maxage=60",
+        staged: "public, max-age=1",
+        expected: "public, max-age=1",
+      },
+    ];
+
+    for (const { name, own, staged, expected } of cases) {
+      it(name, async () => {
+        t.app.use((event) => {
+          event.res.headers.set("cache-control", staged);
+        });
+        t.app.get("/response", () => new Response("hi", { headers: { "cache-control": own } }));
+        t.app.get(
+          "/http-response",
+          () => new HTTPResponse("hi", { headers: { "cache-control": own } }),
+        );
+
+        for (const path of ["/response", "/http-response"]) {
+          const res = await t.fetch(path);
+          expect(res.headers.get("cache-control"), path).toBe(expected);
+        }
+      });
+    }
   });
 });

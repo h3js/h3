@@ -260,16 +260,29 @@ function prepareResponse(
 }
 
 // `Set-Cookie`, `Server-Timing` and `Vary` are lists: keep the response's own entries and
-// append the staged ones.
+// append the staged ones. Other staged headers replace the response's own.
 function mergeHeaders(base: HeadersInit, overrides: Headers, target = new Headers(base)): Headers {
   for (const [name, value] of overrides) {
     if (name === "set-cookie" || name === "server-timing" || name === "vary") {
       target.append(name, value);
+    } else if (name === "cache-control") {
+      target.set(name, mergeCacheControl(target.get(name), value));
     } else {
       target.set(name, value);
     }
   }
   return target;
+}
+
+const RE_NO_STORAGE = /(?:^|,)\s*(?:private|no-store)(?:\s*=|\s*,|\s*$)/i;
+
+// A staged `Cache-Control` never drops a `private` or `no-store` of the response's own: that
+// one wins over a staged value allowing storage, and joins a staged value forbidding it too.
+function mergeCacheControl(own: string | null, staged: string): string {
+  if (!own || own === staged || !RE_NO_STORAGE.test(own)) {
+    return staged;
+  }
+  return RE_NO_STORAGE.test(staged) ? `${own}, ${staged}` : own;
 }
 
 const frozen =
