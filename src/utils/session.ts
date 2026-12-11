@@ -27,6 +27,8 @@ export interface Session<T extends SessionDataT = SessionDataT> {
   [kGetSession]?: Promise<Session<T>>;
   /** Set on a session created in-memory for this request and not yet persisted */
   [kSessionNew]?: true;
+  /** Set by `unsealSession` when only the legacy (1-iteration) seal options verified */
+  [kLegacySeal]?: true;
 }
 
 export interface SessionManager<T extends SessionDataT = SessionDataT> {
@@ -196,9 +198,9 @@ export async function getSession<T extends SessionData = SessionData>(
     const promise = unsealSession(event, config, sealedSession)
       .catch(() => {})
       .then(async (unsealed) => {
-        const legacySeal = unsealed && (unsealed as any)[kLegacySeal];
+        const legacySeal = unsealed && unsealed[kLegacySeal];
         if (legacySeal) {
-          delete (unsealed as any)[kLegacySeal];
+          delete unsealed[kLegacySeal];
         }
         // `JSON.parse` yields plain objects; keep live data prototype-free so a
         // `__proto__` key in a later `updateSession` cannot swap its prototype.
@@ -363,7 +365,7 @@ export async function unsealSession(
       integrity: { ...sealOptions.integrity, iterations: 1 },
     })) as Partial<Session>;
     if (unsealed) {
-      (unsealed as any)[kLegacySeal] = true;
+      unsealed[kLegacySeal] = true;
     }
   }
   // Absolute lifetime, counted from when the session was created

@@ -77,7 +77,7 @@ export class H3Core implements H3CoreType {
     // Execute the handler
     let handlerRes: unknown | Promise<unknown>;
     try {
-      if ((event as any)[kMalformedURL] && !this.config.allowMalformedURL) {
+      if (event[kMalformedURL] && !this.config.allowMalformedURL) {
         // Reject malformed request URLs before any routing or app logic runs.
         // Opt out with `allowMalformedURL` to receive the raw pathname instead.
         throw new HTTPError({ status: 400, message: "Bad Request" });
@@ -122,7 +122,7 @@ function createDispatcher(app: H3Core): NonNullable<H3Core["~dispatch"]> {
   // and the outer app keeps falling through to its own routes.
   const notFound: EventHandler = (event) => {
     if (event.app === app) {
-      (event as any)[kNotFound] = true;
+      event[kNotFound] = true;
     }
     return kNotFound;
   };
@@ -300,8 +300,9 @@ export const H3 = /* @__PURE__ */ (() => {
   }
 
   // prettier-ignore
-  for (const method of ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "CONNECT", "TRACE", "QUERY"] as const) {
-    (H3Core as any).prototype[method.toLowerCase()] = function (
+  for (const method of ["get", "post", "put", "delete", "patch", "head", "options", "connect", "trace", "query"] as const) {
+    // Installed on the prototype, typed by the `H3` declaration (see `types/h3.ts`).
+    (H3Core.prototype as Partial<Pick<H3Type, typeof method>>)[method] = function (
       this: H3Type,
       route: string,
       handler: HTTPHandler,

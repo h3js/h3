@@ -71,11 +71,13 @@ export function getMethod(event: H3Event, defaultMethod = "GET"): string {
 /** @deprecated Please use `event.req.text()` or `event.req.arrayBuffer()` */
 export function readRawBody<E extends "utf8" | false = "utf8">(
   event: H3Event,
-  encoding = "utf8" as E,
-): E extends false ? Promise<Uint8Array | undefined> : Promise<string | undefined> {
-  return encoding
-    ? (event.req.text() as any)
-    : (event.req.arrayBuffer().then((r) => new Uint8Array(r)) as any);
+  encoding?: E,
+): E extends false ? Promise<Uint8Array | undefined> : Promise<string | undefined>;
+export function readRawBody(
+  event: H3Event,
+  encoding: "utf8" | false = "utf8",
+): Promise<string | Uint8Array | undefined> {
+  return encoding ? event.req.text() : event.req.arrayBuffer().then((r) => new Uint8Array(r));
 }
 
 /** @deprecated Please use `event.req.formData()` */
@@ -284,23 +286,25 @@ export const defineNodeListener: typeof defineNodeHandler = defineNodeHandler;
 export const fromNodeMiddleware: (handler: NodeHandler | NodeMiddleware) => EventHandler =
   fromNodeHandler;
 
+type SrvxToNodeHandler = (fetch: H3["fetch"]) => NodeHandler;
+
+let _toNodeHandlerWarned = false;
+let _srvxToNodeHandler: SrvxToNodeHandler | undefined;
+
 /**
  * @deprecated please use `toNodeHandler` from `h3/node`.
  */
 export function toNodeHandler(app: H3): NodeHandler {
-  if ((toNodeHandler as any)._isWarned !== true) {
+  if (!_toNodeHandlerWarned) {
     console.warn(
       `[h3] "toNodeHandler" export from h3 is deprecated. Please import "toNodeHandler" from "h3/node".`,
     );
-    (toNodeHandler as any)._isWarned = true;
+    _toNodeHandlerWarned = true;
   }
-  const _toNodeHandler = ((toNodeHandler as any)._toNodeHandler ??= () => {
-    const _require = globalThis.process
-      .getBuiltinModule("node:module")
-      .createRequire(import.meta.url);
-    return _require("srvx/node").toNodeHandler;
-  })();
-  return _toNodeHandler(app.fetch);
+  const srvxToNodeHandler: SrvxToNodeHandler = (_srvxToNodeHandler ??= globalThis.process
+    .getBuiltinModule("node:module")
+    .createRequire(import.meta.url)("srvx/node").toNodeHandler);
+  return srvxToNodeHandler(app.fetch);
 }
 
 /** @deprecated Please use `toNodeHandler` */

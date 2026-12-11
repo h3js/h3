@@ -3,7 +3,7 @@ import type { H3Event } from "../../event.ts";
 
 /** Read a header staged on `event.res` without creating the response. */
 export function getStagedHeader(event: H3Event, name: string): string | null {
-  return (event as any)[kEventRes]?.[kEventResHeaders]?.get(name) ?? null;
+  return event[kEventRes]?.[kEventResHeaders]?.get(name) ?? null;
 }
 
 /**
@@ -24,9 +24,9 @@ export function getStagedHeader(event: H3Event, name: string): string | null {
  * is never stored.
  */
 export function detachStagedHeaders(event: H3Event): Headers | undefined {
-  const res = (event as any)[kEventRes];
-  const staged: Headers | undefined = res?.[kEventResHeaders];
-  if (!staged) {
+  const res = event[kEventRes];
+  const staged = res?.[kEventResHeaders];
+  if (!res || !staged) {
     return;
   }
   const kept = new Headers();
@@ -76,8 +76,8 @@ export function withStagedHeaders(res: Response, staged: Headers): Response {
 
 /** Put detached headers back under whatever was staged since, for h3 to render. */
 export function reattachStagedHeaders(event: H3Event, staged: Headers): void {
-  const res = event.res as any;
-  const after: Headers | undefined = res[kEventResHeaders];
+  const res = event.res;
+  const after = res[kEventResHeaders];
   if (after) {
     mergeStagedHeaders(staged, after);
   }

@@ -1,5 +1,5 @@
 import type { ServerRequest } from "srvx";
-import { H3Event } from "./event.ts";
+import { H3Event, type HTTPEvent } from "./event.ts";
 import { composeHandler } from "./middleware.ts";
 import { toError, toResponse } from "./response.ts";
 
@@ -152,7 +152,8 @@ export function defineValidatedHandler(
   return defineHandler({
     ...def,
     handler: async function _validatedHandler(event) {
-      (event as any) /* readonly */.req = await validatedRequest(event.req, def.validate!);
+      // `H3Event.req` is readonly to users; the validated request replaces it here.
+      (event as HTTPEvent).req = await validatedRequest(event.req, def.validate!);
       event.url = await validatedURL(event.url, def.validate!);
 
       return def.handler(event);
@@ -254,12 +255,15 @@ export function toEventHandler<TRequest extends EventHandlerRequest = EventHandl
   if (typeof handler === "function") {
     return handler as EventHandler<ResolvedRequest<TRequest>>;
   }
-  if (typeof (handler as H3Core)?.handler === "function" && (handler as any).constructor?.["~h3"]) {
+  if (
+    typeof (handler as H3Core)?.handler === "function" &&
+    ((handler as H3Core).constructor as Partial<Pick<typeof H3Core, "~h3">> | undefined)?.["~h3"]
+  ) {
     return (handler as H3Core).handler as EventHandler<ResolvedRequest<TRequest>>;
   }
-  if (typeof (handler as FetchableObject)?.fetch === "function") {
-    return function _fetchHandler(event: H3Event) {
-      return (handler as FetchableObject).fetch!(event.req);
+  if (typeof handler?.fetch === "function") {
+    return function _fetchHandler(event) {
+      return handler.fetch(event.req);
     };
   }
 }

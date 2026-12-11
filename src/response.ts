@@ -2,13 +2,18 @@ import { FastResponse } from "srvx";
 import { HTTPError } from "./error.ts";
 import { isJSONSerializable } from "./utils/internal/object.ts";
 import { sanitizeStatusCode, sanitizeStatusMessage } from "./utils/sanitize.ts";
-import { kEventDispose, type DisposeState } from "./utils/internal/dispose.ts";
 
 import type { H3Config } from "./types/h3.ts";
-import { kEventRes, kEventResHeaders, kEventResErrHeaders, type H3Event } from "./event.ts";
+import {
+  kEventDispose,
+  kEventRes,
+  kEventResHeaders,
+  kEventResErrHeaders,
+  type H3Event,
+} from "./event.ts";
 
-export const kNotFound: symbol = /* @__PURE__ */ Symbol.for("h3.notFound");
-export const kHandled: symbol = /* @__PURE__ */ Symbol.for("h3.handled");
+export const kNotFound: unique symbol = /* @__PURE__ */ Symbol.for("h3.notFound");
+export const kHandled: unique symbol = /* @__PURE__ */ Symbol.for("h3.handled");
 
 export function toResponse(
   val: unknown,
@@ -57,9 +62,7 @@ export function toResponse(
 }
 
 function observeDispose(event: H3Event, response: Response, val: unknown): Response {
-  return (
-    ((event as any)[kEventDispose] as DisposeState | undefined)?.observe(response, val) ?? response
-  );
+  return event[kEventDispose]?.observe(response, val) ?? response;
 }
 
 /**
@@ -96,6 +99,10 @@ export function toError(value: unknown): unknown {
  */
 const kHTTPResponse: unique symbol = /* @__PURE__ */ Symbol.for("h3.HTTPResponse");
 
+interface HTTPResponseBrand {
+  [kHTTPResponse]?: true;
+}
+
 export class HTTPResponse {
   #headers?: Headers;
   #init?: Pick<ResponseInit, "status" | "statusText" | "headers"> | undefined;
@@ -127,7 +134,7 @@ export class HTTPResponse {
 }
 
 // Assigned on the prototype (not as a class field) to keep it out of the public type surface.
-(HTTPResponse.prototype as any)[kHTTPResponse] = true;
+(HTTPResponse.prototype as HTTPResponseBrand)[kHTTPResponse] = true;
 
 function prepareResponse(
   val: unknown,
@@ -164,7 +171,7 @@ function prepareResponse(
       console.error(error);
     }
     const { onError } = config;
-    const errHeaders: Headers | undefined = (event as any)[kEventRes]?.[kEventResErrHeaders];
+    const errHeaders = event[kEventRes]?.[kEventResErrHeaders];
     if (onError && !nested) {
       return Promise.resolve()
         .then(() => onError(error, event))
@@ -176,21 +183,14 @@ function prepareResponse(
     // Response is passed back through `prepareResponse`, which would otherwise merge
     // `errHeaders` a second time — harmless for single-valued headers (`set`), but
     // `set-cookie` is appended and would be duplicated.
-    (event as any)[kEventRes] = undefined;
+    event[kEventRes] = undefined;
     val = errorResponse(error, config.debug, errHeaders);
   }
 
   // Only set if event.res.headers is accessed
-  const preparedRes:
-    | undefined
-    | {
-        status?: number;
-        statusText?: string;
-        [kEventResHeaders]?: Headers;
-        [kEventResErrHeaders]?: Headers;
-      } = (event as any)[kEventRes];
+  const preparedRes = event[kEventRes];
   let preparedHeaders = preparedRes?.[kEventResHeaders];
-  (event as any)[kEventRes] = undefined; // Clear prepared response to avoid duplication
+  event[kEventRes] = undefined; // Clear prepared response to avoid duplication
 
   if (!(val instanceof Response)) {
     const res = prepareResponseBody(val, event, config);
@@ -312,7 +312,7 @@ function prepareResponseBody(
   }
 
   // Partial Response
-  if (val instanceof HTTPResponse || (val as any)?.[kHTTPResponse] === true) {
+  if (val instanceof HTTPResponse || (val as HTTPResponseBrand)[kHTTPResponse] === true) {
     return val;
   }
 

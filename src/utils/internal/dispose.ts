@@ -1,8 +1,6 @@
 import { FastResponse } from "srvx";
 
-import type { H3Event } from "../../event.ts";
-
-export const kEventDispose: unique symbol = /* @__PURE__ */ Symbol.for("h3.internal.event.dispose");
+import { kEventDispose, type H3Event } from "../../event.ts";
 
 export type DisposeCallback = (reason?: unknown) => unknown;
 
@@ -41,13 +39,13 @@ export interface DisposeState {
  * it fires when the response is handed to the runtime.
  */
 export function onDispose(event: H3Event, cb: DisposeCallback): void {
-  let state = (event as any)[kEventDispose] as DisposeState | undefined;
+  let state = event[kEventDispose];
   if (!state) {
     const _state: DisposeState = {
       callbacks: [],
       observe: (response, val) => observeResponse(response, val, event, _state),
     };
-    state = (event as any)[kEventDispose] = _state;
+    state = event[kEventDispose] = _state;
   }
   if (state.disposed) {
     invokeDisposeCallbacks(event, [cb], state.reason);
