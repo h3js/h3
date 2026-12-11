@@ -36,11 +36,11 @@ export function getEventContext<T extends ServerRequestContext | H3EventContext>
 
 export function mockEvent(
   _request: string | URL | Request,
-  options?: RequestInit & { h3?: H3EventContext },
+  options?: RequestInit & { h3?: H3EventContext; duplex?: "half" | "full" },
 ): H3Event {
   let request: Request;
-  if (options?.body && !(options as any).duplex) {
-    (options as any).duplex = "half";
+  if (options?.body && !options.duplex) {
+    options.duplex = "half";
   }
   if (typeof _request === "string") {
     let url = _request;

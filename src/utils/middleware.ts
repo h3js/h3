@@ -39,7 +39,7 @@ export function onError(hook: (error: HTTPError, event: H3Event) => unknown): Mi
     try {
       const res = await next();
       // No route matched in the app the event belongs to (see `createDispatcher`)
-      if (res === kNotFound && (event as any)[kNotFound]) {
+      if (res === kNotFound && event[kNotFound]) {
         throw new HTTPError({
           status: 404,
           message: `Cannot find any route matching [${event.req.method}] ${event.url}`,

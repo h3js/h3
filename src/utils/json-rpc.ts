@@ -158,7 +158,7 @@ export function defineJsonRpcHandler<TRequest extends EventHandlerRequest = Even
      * (`/^https:\/\/app\.example\.com$/`).
      */
     allowedOrigins?: "*" | string | (string | RegExp)[] | ((origin: string) => boolean);
-  } = {} as any,
+  },
 ): EventHandler<TRequest> {
   const methodMap = createMethodMap(opts.methods);
   const maxBatchSize = opts.maxBatchSize ?? DEFAULT_MAX_BATCH_SIZE;

@@ -10,6 +10,8 @@ import {
 import { FastURL } from "srvx";
 import type { EventHandlerRequest, TypedServerRequest } from "./types/handler.ts";
 import type { H3Core } from "./h3.ts";
+import type { DisposeState } from "./utils/internal/dispose.ts";
+import type { kNotFound } from "./response.ts";
 
 const kEventNS = "h3.internal.event.";
 
@@ -22,6 +24,8 @@ export const kEventResErrHeaders: unique symbol = /* @__PURE__ */ Symbol.for(
 
 export const kMalformedURL: unique symbol = /* @__PURE__ */ Symbol.for(`${kEventNS}malformed`);
 
+export const kEventDispose: unique symbol = /* @__PURE__ */ Symbol.for(`${kEventNS}dispose`);
+
 export interface HTTPEvent<TRequest extends EventHandlerRequest = EventHandlerRequest> {
   /**
    * Incoming HTTP request info.
@@ -31,6 +35,26 @@ export interface HTTPEvent<TRequest extends EventHandlerRequest = EventHandlerRe
   req: TypedServerRequest<TRequest>;
 }
 
+// Internal symbol-keyed state, typed through declaration merging since
+// `isolatedDeclarations` rejects computed keys on a class (not on an interface).
+// Every member is optional, so merging cannot hide an uninitialized property.
+// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging, no-unused-vars -- type params must match the class
+export interface H3Event<TRequest extends EventHandlerRequest = EventHandlerRequest> {
+  /** @internal Prepared response, created on first `event.res` access. */
+  [kEventRes]?: H3EventResponse;
+  /** @internal Set when the request pathname has malformed percent-encoding. */
+  [kMalformedURL]?: boolean;
+  /** @internal Dispose state, installed by the first `onDispose` registration. */
+  [kEventDispose]?: DisposeState;
+  /**
+   * @internal Set when no route matched in the app that owns the event, so
+   * `onError()` renders the miss as a 404. Shares its key with the `kNotFound`
+   * handler return value.
+   */
+  [kNotFound]?: boolean;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- see interface above
 export class H3Event<
   TRequest extends EventHandlerRequest = EventHandlerRequest,
 > implements HTTPEvent<TRequest> {
@@ -106,7 +130,7 @@ export class H3Event<
         // Malformed percent-encoding (e.g. `/foo%`, `/%ZZ`): no canonical form
         // to decode to. Flag for a 400 response and keep the raw pathname so
         // route matching and middleware guards still see one consistent value.
-        (this as any)[kMalformedURL] = true;
+        this[kMalformedURL] = true;
       } else if (isNonCanonicalPathname(pathname)) {
         // Clone instead of mutating: the parsed URL is shared with the runtime,
         // and req.url must keep the original wire encoding (#1432). Only reached
@@ -126,7 +150,7 @@ export class H3Event<
    * Prepared HTTP response.
    */
   get res(): H3EventResponse {
-    return ((this as any)[kEventRes] ||= new H3EventResponse());
+    return (this[kEventRes] ||= new H3EventResponse());
   }
 
   /**
@@ -194,15 +218,25 @@ export class H3Event<
   }
 }
 
+// Internal symbol-keyed state, merged into the class like `H3Event` above.
+// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- all members optional
+interface H3EventResponse {
+  /** @internal Headers staged for the response, created on first `headers` access. */
+  [kEventResHeaders]?: Headers;
+  /** @internal Headers staged for error responses, created on first `errHeaders` access. */
+  [kEventResErrHeaders]?: Headers;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- see interface above
 class H3EventResponse {
   status?: number;
   statusText?: string;
 
   get headers(): Headers {
-    return ((this as any)[kEventResHeaders] ||= new Headers());
+    return (this[kEventResHeaders] ||= new Headers());
   }
 
   get errHeaders(): Headers {
-    return ((this as any)[kEventResErrHeaders] ||= new Headers());
+    return (this[kEventResErrHeaders] ||= new Headers());
   }
 }
