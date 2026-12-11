@@ -239,7 +239,7 @@ export function getRouterParams(
 ): NonNullable<H3Event["context"]["params"]> {
   // Fallback object needs to be returned in case router is not used (#149)
   const context = getEventContext<H3EventContext>(event);
-  let params = (context.params || {}) as NonNullable<H3Event["context"]["params"]>;
+  let params = context.params || {};
   if (opts.decode) {
     params = { ...params };
     for (const key in params) {

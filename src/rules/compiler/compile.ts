@@ -155,8 +155,8 @@ function emitFindRouteRules(ctx: CompileCtx): string {
     matchAll: true,
     serialize: (data) =>
       Array.isArray(data)
-        ? serializeRouteRuleEntries(data as RouteRuleEntry[], ctx.ns, ctx.runtimeRules)
-        : serializePreMergedRouteRules(data as PreMergedRouteRules, ctx.ns, ctx.runtimeRules),
+        ? serializeRouteRuleEntries(data, ctx.ns, ctx.runtimeRules)
+        : serializePreMergedRouteRules(data, ctx.ns, ctx.runtimeRules),
   });
 }
 

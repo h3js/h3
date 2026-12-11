@@ -187,7 +187,7 @@ export class HTTPError<TData = unknown> extends Error implements ErrorBody<TData
         (details?.cause as ErrorInput)?.statusMessage,
     );
 
-    const message: string =
+    const message =
       messageInput ||
       details?.message ||
       (details?.cause as ErrorDetails)?.message ||

@@ -291,7 +291,7 @@ export const H3 = /* @__PURE__ */ (() => {
         opts = arg2 as MiddlewareOptions;
       }
       if (typeof fn !== "function" && "handler" in (fn as object)) {
-        return this.mount(route || "", fn as unknown as H3Type);
+        return this.mount(route || "", fn);
       }
       this["~middleware"].push(normalizeMiddleware(fn as Middleware, { ...opts, route }));
       this["~dispatch"] = this["~composed"] = undefined;

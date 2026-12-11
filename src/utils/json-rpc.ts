@@ -437,13 +437,13 @@ async function processJsonRpcMethod<C extends H3Event | WebSocketPeer>(
   }
 
   // Per spec §8: method names starting with "rpc." are reserved.
-  if ((req.method as string).startsWith("rpc.")) {
+  if (req.method.startsWith("rpc.")) {
     return isNotification(req)
       ? undefined
       : createJsonRpcError(req.id as string | number | null, METHOD_NOT_FOUND, "Method not found");
   }
 
-  const method = req.method as string;
+  const method = req.method;
   const params = req.params as JsonRpcParams | undefined;
   const notification = isNotification(req);
   const id = notification ? undefined : (req.id as string | number | null);

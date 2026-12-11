@@ -96,7 +96,7 @@ function moveVolatileHeaders(res: Response, event: H3Event): Response {
   // declares one keeps it, and ocache then declines to store its response.
   const vary = event.context.routeRules?.cors ? res.headers.get("vary") : null;
   const dropVaryOrigin = vary !== null && RE_VARY_ORIGIN.test(vary);
-  const varyRest = dropVaryOrigin ? withoutVaryOrigin(vary!) : undefined;
+  const varyRest = dropVaryOrigin ? withoutVaryOrigin(vary) : undefined;
   if (moved.length === 0 && cookies.length === 0 && !dropVaryOrigin) {
     return res;
   }
@@ -131,7 +131,7 @@ function moveVolatileHeaders(res: Response, event: H3Event): Response {
   if (dropVaryOrigin) {
     // `toResponse` above consumed the staged headers, so the miss response only
     // keeps what is staged again here — the full `Vary` the client should see.
-    event.res.headers.set("vary", vary!);
+    event.res.headers.set("vary", vary);
   }
   return res;
 }
@@ -294,7 +294,7 @@ export function createOcacheRuleHandler(opts?: OcacheRuleHandlerOptions): RuleHa
   // handler keeps all of an app's routes in a single bounded cache instead.
   let memoryStorage: StorageInterface | undefined;
   const id = opts?.id;
-  const storage: StorageOption =
+  const storage =
     opts?.storage ??
     (id === undefined ? () => (memoryStorage ??= createMemoryStorage()) : () => idStorage(id));
   return createCacheRuleHandler({
@@ -310,22 +310,15 @@ export function createOcacheRuleHandler(opts?: OcacheRuleHandlerOptions): RuleHa
         cachedOpts.headersOnly ? handler : withRequestHeaderFilter(handler, strip, restore),
         {
           toResponse: async (value, event) => {
-            const res = moveVolatileHeaders(
-              await toResponse(value, event as H3Event),
-              event as H3Event,
-            );
+            const res = moveVolatileHeaders(await toResponse(value, event), event);
             const cacheControl = res.headers.get("cache-control");
             if (cacheControl) {
-              servedCacheControl.set(event as H3Event, cacheControl);
+              servedCacheControl.set(event, cacheControl);
             }
             return res;
           },
           handleCacheHeaders: (event, conditions) =>
-            withPreservedCacheControl(
-              event as H3Event,
-              conditions,
-              cachedOpts.sendCacheControl !== false,
-            ),
+            withPreservedCacheControl(event, conditions, cachedOpts.sendCacheControl !== false),
           storage,
           ...cachedOpts,
           ...(allowCredentials && {

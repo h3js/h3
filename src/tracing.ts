@@ -112,7 +112,7 @@ export function tracingPlugin(traceOpts?: TracingPluginOptions): H3Plugin {
         let opts: MiddlewareOptions | undefined;
 
         if (typeof arg1 === "string") {
-          route = arg1 as string;
+          route = arg1;
           fn = arg2 as Middleware;
           opts = arg3 as MiddlewareOptions;
 

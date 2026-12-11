@@ -86,7 +86,7 @@ function resolveLayers(
 ): MatchedRouteRules {
   const firstData = layers?.[0]?.data;
   if (firstData && !Array.isArray(firstData)) {
-    return resolvePreMergedLayers(layers!, resets);
+    return resolvePreMergedLayers(layers, resets);
   }
   const routeRules = emptyRouteRules();
   let resetEntries: RouteRuleEntry[] | undefined;

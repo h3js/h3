@@ -40,7 +40,7 @@ export const cors: RuleHandler<"cors"> = {
   order: -3,
   handler: (m) =>
     function corsRouteRule(event, next) {
-      const preflight = handleCors(event, safeCorsOptions((m.options || {}) as CorsOptions));
+      const preflight = handleCors(event, safeCorsOptions(m.options || {}));
       return preflight === false ? next() : preflight;
     },
 };

@@ -161,11 +161,11 @@ function isUnhandledResponse(val: unknown) {
  */
 export function toMiddleware(input: HTTPHandler | Middleware | undefined): Middleware {
   let h = (input as H3Core).handler || (input as EventHandler | Middleware);
-  let isFunction: boolean = typeof h === "function";
+  let isFunction = typeof h === "function";
   if (!isFunction && typeof (input as FetchableObject)?.fetch === "function") {
     isFunction = true;
     h = function _fetchHandler(event: H3Event) {
-      return (input as FetchableObject).fetch!(event.req);
+      return (input as FetchableObject).fetch(event.req);
     };
   }
   if (!isFunction) {

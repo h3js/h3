@@ -224,7 +224,7 @@ export async function proxyRequest(
     if (fetchHeaders instanceof Headers) {
       fetchHeaders.delete("content-length");
     } else if (!Array.isArray(fetchHeaders)) {
-      delete (fetchHeaders as Record<string, string>)["content-length"];
+      delete fetchHeaders["content-length"];
     }
   }
 

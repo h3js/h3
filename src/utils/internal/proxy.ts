@@ -166,7 +166,7 @@ export function rewriteLocationHeaders(
     const match = refresh.match(/^(\s*(?:[\d.]+\s*[;,]\s*)?url\s*=\s*)(['"]?)(.*?)\2(\s*)$/i);
     const rewritten = match && rewriteValue(match[3]!);
     if (rewritten) {
-      headers.set("refresh", match![1]! + match![2]! + rewritten + match![2]! + match![4]!);
+      headers.set("refresh", match[1]! + match[2]! + rewritten + match[2]! + match[4]!);
     }
   }
 }
