@@ -773,9 +773,21 @@ describeMatrix("app", (t, { it, expect, describe }) => {
         expected: "no-store",
       },
       {
-        name: "joins both values when both forbid storage",
+        name: "adds the staged private or no-store to the handler's value",
         own: "no-store",
-        staged: "private",
+        staged: "private, max-age=0",
+        expected: "private, no-store",
+      },
+      {
+        name: "keeps a staged no-store outside a handler's unclosed quote",
+        own: 'private, x="a',
+        staged: "no-store",
+        expected: 'no-store, private, x="a',
+      },
+      {
+        name: "keeps the handler's private outside a staged unclosed quote",
+        own: "private",
+        staged: 'no-store, x="a',
         expected: "no-store, private",
       },
       {

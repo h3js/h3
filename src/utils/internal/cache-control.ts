@@ -1,4 +1,4 @@
-const RE_PRIVATE = /(?:^|,)\s*(?:private|no-store)\s*(?:[=,]|$)/i;
+const RE_PRIVATE = /(?:^|,)\s*(private|no-store)\s*(?=[=,]|$)/gi;
 const RE_PUBLIC = /(?:^|,)\s*public\s*(?:[=,]|$)/i;
 
 /**
@@ -6,7 +6,14 @@ const RE_PUBLIC = /(?:^|,)\s*public\s*(?:[=,]|$)/i;
  * `private` lets only a private cache (a browser) store it, `no-store` lets none.
  */
 export function isPrivateCacheControl(value: string): boolean {
-  return RE_PRIVATE.test(withoutQuotedStrings(value));
+  return privateCacheDirectives(value).length > 0;
+}
+
+/** The `private` and `no-store` directives of a `Cache-Control` value, lowercased. */
+export function privateCacheDirectives(value: string): string[] {
+  return [...withoutQuotedStrings(value).matchAll(RE_PRIVATE)].map((match) =>
+    match[1]!.toLowerCase(),
+  );
 }
 
 /** Whether a `Cache-Control` value holds the `public` directive. */

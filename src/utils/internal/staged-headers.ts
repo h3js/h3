@@ -1,6 +1,6 @@
 import { kEventRes, kEventResHeaders } from "../../event.ts";
 import type { H3Event } from "../../event.ts";
-import { isPrivateCacheControl } from "./cache-control.ts";
+import { privateCacheDirectives } from "./cache-control.ts";
 import { varyNames } from "./vary.ts";
 
 /**
@@ -101,11 +101,12 @@ export function reattachStagedHeaders(event: H3Event, staged: Headers): void {
   res[kEventResHeaders] = after ? mergeStagedHeaders(staged, after) : staged;
 }
 
-// The own value wins over a staged value without `private` or `no-store`, and joins a staged
-// value with one.
+// The own value wins over a staged value, gaining the staged `private` or `no-store` in front of
+// it. Only directive names are copied, so a value's unclosed quote never hides the other's.
 function mergeCacheControl(own: string | null, staged: string): string {
-  if (!own || own === staged || !isPrivateCacheControl(own)) {
+  if (!own || own === staged || privateCacheDirectives(own).length === 0) {
     return staged;
   }
-  return isPrivateCacheControl(staged) ? `${own}, ${staged}` : own;
+  const directives = privateCacheDirectives(staged);
+  return directives.length > 0 ? `${directives.join(", ")}, ${own}` : own;
 }
