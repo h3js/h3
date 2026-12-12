@@ -24,7 +24,8 @@ export function matchETag(ifNoneMatch: string, etag: string): boolean {
  * RFC 9110 §13.1.3: a recipient MUST ignore `If-Modified-Since` when the request
  * contains an `If-None-Match` header field. `If-None-Match` takes precedence;
  * `If-Modified-Since` is only evaluated when it is absent. A present-but-empty
- * `If-None-Match` is malformed and treated as absent.
+ * `If-None-Match` is malformed and treated as absent. `If-Modified-Since` is
+ * also ignored when its value is not a valid HTTP-date.
  */
 export function isCacheMatch(
   headers: Headers,
@@ -43,7 +44,8 @@ export function isCacheMatch(
   }
   if (validators.lastModified) {
     const ifModifiedSince = validators.ifModifiedSince ?? headers.get("if-modified-since");
-    return !!ifModifiedSince && new Date(ifModifiedSince) >= validators.lastModified;
+    const since = ifModifiedSince ? parseHTTPDate(ifModifiedSince.trim()) : undefined;
+    return since !== undefined && since >= validators.lastModified.getTime();
   }
   return false;
 }

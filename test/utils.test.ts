@@ -1051,6 +1051,42 @@ describeMatrix("utils", (t, { it, describe, expect }) => {
       expect(res.status).toBe(304);
     });
 
+    it("ignores an if-modified-since that is not a valid HTTP-date (RFC 9110 §13.1.3)", async () => {
+      t.app.use((event) => {
+        if (handleCacheHeaders(event, { modifiedTime: new Date("2021-01-01") })) {
+          return null;
+        }
+        return "ok";
+      });
+      const fetchWith = (value: string) =>
+        t.fetch("/", { headers: { "if-modified-since": value } });
+
+      // `Date.parse` accepts these, but they are not HTTP-dates.
+      for (const value of [
+        "2099-01-01",
+        "2099-01-01T00:00:00.000Z",
+        "2099",
+        "January 1, 2099",
+        "Thu, 01 Jan 2099 00:00:00 +0100",
+        // Not a calendar date: `Date.parse` rolls it over to March.
+        "Tue, 31 Feb 2099 00:00:00 GMT",
+      ]) {
+        const res = await fetchWith(value);
+        expect(res.status, value).toBe(200);
+        expect(await res.text(), value).toBe("ok");
+      }
+
+      // Every HTTP-date format is still honored (RFC 9110 §5.6.7).
+      for (const value of [
+        "Thu, 01 Jan 2099 00:00:00 GMT",
+        "Thursday, 01-Jan-37 00:00:00 GMT",
+        "Thu Jan  1 00:00:00 2099",
+      ]) {
+        expect((await fetchWith(value)).status, value).toBe(304);
+      }
+      expect((await fetchWith("Wed, 01 Jan 2020 00:00:00 GMT")).status).toBe(200);
+    });
+
     it("returns 304 when if-none-match is a comma-separated list containing the etag", async () => {
       t.app.use((event) => {
         handleCacheHeaders(event, {
