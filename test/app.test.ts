@@ -812,20 +812,33 @@ describeMatrix("app", (t, { it, expect, describe }) => {
 
     it("leaves them alone when staged after next() only as a default", async () => {
       t.app.use(async (event, next) => {
-        const res = (await next()) as Response | HTTPResponse | undefined;
-        if (!res?.headers?.has("cache-control")) {
+        const res = await next();
+        const own =
+          res instanceof Response || res instanceof HTTPResponse ? res.headers : undefined;
+        if (!own?.has("cache-control") && !event.res.headers.has("cache-control")) {
           event.res.headers.set("cache-control", "public, max-age=60");
         }
         return res;
       });
       addRoutes();
       t.app.get("/value", () => "hi");
+      t.app.get("/object", () => ({ headers: { "x-body": "1" } }));
+      t.app.get("/staged", (event) => {
+        event.res.headers.set("cache-control", "private");
+        return "hi";
+      });
       for (const path of ["/response", "/http-response"]) {
         const res = await t.fetch(path);
         expect(res.headers.get("cache-control"), path).toBe("private, no-store");
       }
-      const res = await t.fetch("/value");
-      expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+      for (const path of ["/value", "/object"]) {
+        const res = await t.fetch(path);
+        expect(res.headers.get("cache-control"), path).toBe("public, max-age=60");
+      }
+      const object = await t.fetch("/object");
+      expect(await object.json()).toEqual({ headers: { "x-body": "1" } });
+      const staged = await t.fetch("/staged");
+      expect(staged.headers.get("cache-control")).toBe("private");
     });
   });
 });

@@ -87,7 +87,7 @@ function moveVolatileHeaders(res: Response, event: H3Event): Response {
   const vary = event.context.routeRules?.cors ? res.headers.get("vary") : null;
   const varyAll = varyNames(vary);
   const varyRest = varyAll.filter((name) => name.toLowerCase() !== "origin");
-  const dropVaryOrigin = vary !== null && varyRest.length < varyAll.length;
+  const dropVaryOrigin = varyRest.length < varyAll.length;
   if (moved.length === 0 && cookies.length === 0 && !dropVaryOrigin) {
     return res;
   }
