@@ -12,32 +12,6 @@ const CHUNKED_COOKIE = "__chunked__";
 // The limit is approximately 4KB, but may vary by browser and server. We leave some room to be safe.
 const CHUNKS_MAX_LENGTH = 4000;
 
-const kParsedCookies = /* @__PURE__ */ Symbol("h3.parsedCookies");
-
-type CookieCache = [raw: string, cookies: Record<string, string | undefined>];
-type EventWithCookieCache = HTTPEvent & { [kParsedCookies]?: CookieCache };
-
-function _parseCookies(event: HTTPEvent): Record<string, string | undefined> {
-  const raw = event.req.headers.get("cookie") || "";
-  const hasOwnCache = Object.hasOwn(event, kParsedCookies);
-  const cached = hasOwnCache ? (event as EventWithCookieCache)[kParsedCookies] : undefined;
-  if (cached && cached[0] === raw) {
-    return cached[1];
-  }
-  const cookies = parseCookie(raw);
-  if (hasOwnCache) {
-    Reflect.set(event, kParsedCookies, [raw, cookies]);
-  } else if (Object.isExtensible(event)) {
-    Reflect.defineProperty(event, kParsedCookies, {
-      value: [raw, cookies],
-      writable: true,
-      configurable: true,
-      enumerable: false,
-    });
-  }
-  return cookies;
-}
-
 /**
  * Parse the request to get HTTP Cookie header string and returning an object of all cookie name-value pairs.
  * @param event {HTTPEvent} H3 event or req passed by h3 handler
@@ -392,4 +366,27 @@ function splitCookieValue(
 
 function chunkCookieName(name: string, chunkNumber: number): string {
   return `${name}.${chunkNumber}`;
+}
+
+const kParsedCookies = /* @__PURE__ */ Symbol("h3.parsedCookies");
+
+type CookieCache = [raw: string, cookies: Record<string, string | undefined>];
+
+// Parsed cookies are cached on the event and reused while the raw header is unchanged.
+// The cached object must not be exposed to callers (see `parseCookies`).
+function _parseCookies(
+  event: HTTPEvent & { [kParsedCookies]?: CookieCache },
+): Record<string, string | undefined> {
+  const raw = event.req.headers.get("cookie") || "";
+  const cached = event[kParsedCookies];
+  if (cached?.[0] === raw) {
+    return cached[1];
+  }
+  const cookies = parseCookie(raw);
+  try {
+    event[kParsedCookies] = [raw, cookies];
+  } catch {
+    // Non-writable event (frozen object, read-only proxy): skip caching
+  }
+  return cookies;
 }

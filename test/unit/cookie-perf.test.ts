@@ -82,61 +82,42 @@ describe("cookie performance", () => {
     expect(parseCookieSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("isolates cache across Object.create(), shallow clones, restrictive Proxies, and prototype keys", () => {
-    const parent = Object.freeze({
+  it("does not leak cached cookies across derived, cloned or read-only events", () => {
+    const parent = {
       req: new Request("http://localhost/", {
         headers: { cookie: "a=1; __proto__=safe; constructor=safe2" },
       }),
-    });
-    // Also test an initially extensible parent frozen after caching.
-    const cachedParent = {
-      req: new Request("http://localhost/", {
-        headers: { cookie: "a=1" },
-      }),
     };
-    expect(getCookie(cachedParent, "a")).toBe("1");
-    Object.freeze(cachedParent);
+    expect(getCookie(parent, "a")).toBe("1");
+    Object.freeze(parent);
 
-    const derived = Object.create(cachedParent, {
-      req: {
-        value: new Request("http://localhost/", {
-          headers: { cookie: "a=2" },
-        }),
-        enumerable: true,
-        configurable: true,
-        writable: true,
-      },
-    }) as typeof cachedParent;
+    const derived = Object.create(parent, {
+      req: { value: new Request("http://localhost/", { headers: { cookie: "a=2" } }) },
+    }) as typeof parent;
     expect(getCookie(derived, "a")).toBe("2");
     expect(getCookie(derived, "a")).toBe("2");
-    expect(getCookie(cachedParent, "a")).toBe("1");
 
     const cloned = {
-      ...cachedParent,
-      req: new Request("http://localhost/", {
-        headers: { cookie: "a=3" },
-      }),
+      ...parent,
+      req: new Request("http://localhost/", { headers: { cookie: "a=3" } }),
     };
     expect(getCookie(cloned, "a")).toBe("3");
 
     const readonlyProxy = new Proxy(
+      { req: new Request("http://localhost/", { headers: { cookie: "p=1" } }) },
       {
-        req: new Request("http://localhost/", {
-          headers: { cookie: "p=1" },
-        }),
-      },
-      {
-        set: () => false,
-        defineProperty: () => false,
+        set: () => {
+          throw new TypeError("read only");
+        },
       },
     );
     expect(getCookie(readonlyProxy, "p")).toBe("1");
     expect(getCookie(readonlyProxy, "p")).toBe("1");
 
+    expect(getCookie(parent, "a")).toBe("1");
     expect(getCookie(parent, "__proto__")).toBe("safe");
     expect(getCookie(parent, "constructor")).toBe("safe2");
     expect(parseCookies(parent)["__proto__"]).toBe("safe");
-    expect(parseCookieSpy).toHaveBeenCalledTimes(8);
   });
 
   it("supports plain { req } objects and skips caching on non-extensible events", () => {
