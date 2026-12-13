@@ -59,6 +59,22 @@ describeMatrix("cookies", (t, { it, expect, describe }) => {
 
       expect(await result.text()).toBe("200");
     });
+
+    it("returns a fresh null-prototype copy isolated from later cookie reads", async () => {
+      t.app.get("/", (event) => {
+        const first = parseCookies(event);
+        expect(Object.prototype.isPrototypeOf(first)).toBe(false);
+        first.session = "tampered";
+        expect(getCookie(event, "session")).toBe("abc");
+        expect(parseCookies(event).session).toBe("abc");
+        return "200";
+      });
+
+      const result = await t.fetch("/", {
+        headers: { Cookie: "session=abc; theme=dark" },
+      });
+      expect(await result.text()).toBe("200");
+    });
   });
 
   describe("getCookie", () => {
@@ -86,6 +102,21 @@ describeMatrix("cookies", (t, { it, expect, describe }) => {
       });
 
       const result = await t.fetch("/");
+      expect(await result.text()).toBe("200");
+    });
+
+    it("reflects cookie header updates mid-request", async () => {
+      t.app.get("/", (event) => {
+        expect(getCookie(event, "session")).toBe("before");
+        event.req.headers.set("cookie", "session=after; extra=1");
+        expect(getCookie(event, "session")).toBe("after");
+        expect(getCookie(event, "extra")).toBe("1");
+        return "200";
+      });
+
+      const result = await t.fetch("/", {
+        headers: { Cookie: "session=before" },
+      });
       expect(await result.text()).toBe("200");
     });
   });
