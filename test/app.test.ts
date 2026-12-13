@@ -740,92 +740,92 @@ describeMatrix("app", (t, { it, expect, describe }) => {
     expect(errRes.headers.get("vary")).toBe("Cookie, Origin");
   });
 
-  describe("merging prepared cache-control", () => {
-    const cases = [
-      {
-        name: "keeps the handler's no-store over a staged public value",
-        own: "no-store",
-        staged: "public, max-age=3600",
-        expected: "no-store",
-      },
-      {
-        name: "keeps the handler's private over a staged public value",
-        own: "private, max-age=60",
-        staged: "public, max-age=3600",
-        expected: "private, max-age=60",
-      },
-      {
-        name: "reads directive names case-insensitively",
-        own: "No-Store",
-        staged: "public, max-age=3600",
-        expected: "No-Store",
-      },
-      {
-        name: "ignores `private` inside a quoted argument of the handler's value",
-        own: 'public, max-age=3600, x="a, private, b"',
-        staged: "public, max-age=0",
-        expected: "public, max-age=0",
-      },
-      {
-        name: "lets a staged no-store win over a handler's unclosed quote",
-        own: 'x="a, private',
-        staged: "no-store",
-        expected: "no-store",
-      },
-      {
-        name: "adds the staged private or no-store to the handler's value",
-        own: "no-store",
-        staged: "private, max-age=0",
-        expected: "private, no-store",
-      },
-      {
-        name: "keeps a staged no-store outside a handler's unclosed quote",
-        own: 'private, x="a',
-        staged: "no-store",
-        expected: 'no-store, private, x="a',
-      },
-      {
-        name: "keeps the handler's private outside a staged unclosed quote",
-        own: "private",
-        staged: 'no-store, x="a',
-        expected: "no-store, private",
-      },
-      {
-        name: "keeps one copy of an identical value",
-        own: "private, no-store",
-        staged: "private, no-store",
-        expected: "private, no-store",
-      },
-      {
-        name: "lets a staged private win over the handler's public value",
-        own: "public, max-age=3600",
-        staged: "private",
-        expected: "private",
-      },
-      {
-        name: "lets a staged value win when neither forbids storage",
-        own: "max-age=60, s-maxage=60",
-        staged: "public, max-age=1",
-        expected: "public, max-age=1",
-      },
-    ];
+  // Which side wins when a prepared header meets the returned value's own header of the same
+  // name. The merge is header-agnostic on purpose: only the code staging a header knows whether it
+  // is a default or an override.
+  describe("prepared headers over a returned value's own", () => {
+    const own = { "x-own": "own", "cache-control": "private, no-store" };
+    const addRoutes = () => {
+      t.app.get("/response", () => new Response("hi", { headers: own }));
+      t.app.get("/http-response", () => new HTTPResponse("hi", { headers: own }));
+    };
 
-    for (const { name, own, staged, expected } of cases) {
-      it(name, async () => {
-        t.app.use((event) => {
-          event.res.headers.set("cache-control", staged);
-        });
-        t.app.get("/response", () => new Response("hi", { headers: { "cache-control": own } }));
-        t.app.get(
-          "/http-response",
-          () => new HTTPResponse("hi", { headers: { "cache-control": own } }),
-        );
-
-        for (const path of ["/response", "/http-response"]) {
-          const res = await t.fetch(path);
-          expect(res.headers.get("cache-control"), path).toBe(expected);
-        }
+    it("replaces them when staged before the handler", async () => {
+      t.app.use((event) => {
+        event.res.headers.set("x-own", "staged");
+        event.res.headers.set("cache-control", "public, max-age=60");
       });
-    }
+      addRoutes();
+      for (const path of ["/response", "/http-response"]) {
+        const res = await t.fetch(path);
+        expect(res.headers.get("x-own"), path).toBe("staged");
+        expect(res.headers.get("cache-control"), path).toBe("public, max-age=60");
+      }
+    });
+
+    it("replaces them when staged after next()", async () => {
+      t.app.use(async (event, next) => {
+        const res = await next();
+        event.res.headers.set("x-own", "staged");
+        event.res.headers.set("cache-control", "public, max-age=60");
+        return res;
+      });
+      addRoutes();
+      for (const path of ["/response", "/http-response"]) {
+        const res = await t.fetch(path);
+        expect(res.headers.get("x-own"), path).toBe("staged");
+        expect(res.headers.get("cache-control"), path).toBe("public, max-age=60");
+      }
+    });
+
+    it("replaces them when staged by the handler itself", async () => {
+      t.app.get("/", (event) => {
+        event.res.headers.set("cache-control", "public, max-age=60");
+        return new Response("hi", { headers: { "cache-control": "no-store" } });
+      });
+      const res = await t.fetch("/");
+      expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    });
+
+    it("appends Set-Cookie, Server-Timing and Vary", async () => {
+      t.app.use((event) => {
+        event.res.headers.append("set-cookie", "a=1");
+        event.res.headers.append("server-timing", "mw;dur=1");
+        event.res.headers.append("vary", "Accept");
+      });
+      t.app.get(
+        "/",
+        () =>
+          new Response("hi", {
+            headers: [
+              ["set-cookie", "b=2"],
+              ["server-timing", "db;dur=2"],
+              ["vary", "Origin"],
+            ],
+          }),
+      );
+      const res = await t.fetch("/");
+      expect(res.headers.getSetCookie()).toEqual(["b=2", "a=1"]);
+      expect(res.headers.get("server-timing")).toBe("db;dur=2, mw;dur=1");
+      expect(res.headers.get("vary")).toBe("Origin, Accept");
+    });
+
+    it("leaves them alone when staged after next() only as a default", async () => {
+      t.app.use(async (event, next) => {
+        const res = (await next()) as Response | HTTPResponse | undefined;
+        if (!res?.headers?.has("cache-control")) {
+          event.res.headers.set("cache-control", "public, max-age=60");
+        }
+        return res;
+      });
+      addRoutes();
+      t.app.get("/value", () => "hi");
+      for (const path of ["/response", "/http-response"]) {
+        const res = await t.fetch(path);
+        expect(res.headers.get("cache-control"), path).toBe("private, no-store");
+      }
+      const res = await t.fetch("/value");
+      expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    });
   });
 });

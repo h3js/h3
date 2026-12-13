@@ -1,20 +1,20 @@
 import { kEventRes, kEventResHeaders } from "../../event.ts";
 import type { H3Event } from "../../event.ts";
-import { privateCacheDirectives } from "./cache-control.ts";
 import { varyNames } from "./vary.ts";
 
 /**
  * Merge staged headers into a response's own headers, in place. `Set-Cookie`, `Server-Timing`
- * and `Vary` are lists: the staged entries are appended to the response's own. Other staged
- * headers replace the response's own, except that a staged `Cache-Control` never drops the
- * response's own `private` or `no-store`.
+ * and `Vary` are lists: the staged entries are appended to the response's own. Any other staged
+ * header replaces the response's own.
+ *
+ * The merge is deliberately header-agnostic: it can't tell whether a staged value was meant as
+ * a default or as an override, only the code that staged it can (it can inspect the returned
+ * value after `next()`, as the `headers` and `cache` rules do).
  */
 export function mergeStagedHeaders(target: Headers, staged: Headers): Headers {
   for (const [name, value] of staged) {
     if (name === "set-cookie" || name === "server-timing" || name === "vary") {
       target.append(name, value);
-    } else if (name === "cache-control") {
-      target.set(name, mergeCacheControl(target.get(name), value));
     } else {
       target.set(name, value);
     }
@@ -99,14 +99,4 @@ export function reattachStagedHeaders(event: H3Event, staged: Headers): void {
   const res = event.res;
   const after = res[kEventResHeaders];
   res[kEventResHeaders] = after ? mergeStagedHeaders(staged, after) : staged;
-}
-
-// The own value wins over a staged value, gaining the staged `private` or `no-store` in front of
-// it. Only directive names are copied, so a value's unclosed quote never hides the other's.
-function mergeCacheControl(own: string | null, staged: string): string {
-  if (!own || own === staged || privateCacheDirectives(own).length === 0) {
-    return staged;
-  }
-  const directives = privateCacheDirectives(staged);
-  return directives.length > 0 ? `${directives.join(", ")}, ${own}` : own;
 }
