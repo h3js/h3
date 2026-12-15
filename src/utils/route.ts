@@ -54,7 +54,7 @@ export interface RouteDefinition<
   handler: ValidatedHandler<
     RouteRequest<TRequestBody, TRequestHeaders, TRequestQuery>,
     unknown,
-    TParams
+    TParams | undefined
   >;
 
   /**
@@ -100,8 +100,13 @@ export function defineRoute<
   TRequestQuery extends StandardSchemaV1 = StandardSchemaV1,
   TParams extends ParamsSchema | undefined = undefined,
 >(
-  def: RouteDefinition<TRequestBody, TRequestHeaders, TRequestQuery, TParams> & {
+  def: Omit<RouteDefinition, "handler" | "validate"> & {
     validate: ValidateOptions<TRequestBody, TRequestHeaders, TRequestQuery, TParams>;
+    handler: ValidatedHandler<
+      RouteRequest<TRequestBody, TRequestHeaders, TRequestQuery>,
+      unknown,
+      TParams
+    >;
   },
 ): H3Plugin;
 export function defineRoute<
@@ -109,9 +114,7 @@ export function defineRoute<
   TRequestHeaders extends StandardSchemaV1 = StandardSchemaV1,
   TRequestQuery extends StandardSchemaV1 = StandardSchemaV1,
   TParams extends ParamsSchema | undefined = undefined,
->(
-  def: RouteDefinition<TRequestBody, TRequestHeaders, TRequestQuery, TParams | undefined>,
-): H3Plugin;
+>(def: RouteDefinition<TRequestBody, TRequestHeaders, TRequestQuery, TParams>): H3Plugin;
 export function defineRoute(def: RouteDefinition): H3Plugin {
   const handler = defineValidatedHandler(def);
   return (h3: H3) => {

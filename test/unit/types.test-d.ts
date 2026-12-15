@@ -366,6 +366,20 @@ describe("types", () => {
       });
     });
 
+    it("accepts a separately typed route with a params schema", () => {
+      const schema = z.object({ id: z.coerce.number() });
+      const def: RouteDefinition<never, never, never, typeof schema> = {
+        method: "GET",
+        route: "/users/:id",
+        validate: { params: schema },
+        handler(event) {
+          // RouteDefinition allows callers to omit validate.
+          expectTypeOf(event.context.params?.id).toEqualTypeOf<string | number | undefined>();
+        },
+      };
+      defineRoute(def);
+    });
+
     it("accepts explicit schema generics", () => {
       const body = z.object({ title: z.string() });
       const def: RouteDefinition<typeof body> = {
