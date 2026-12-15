@@ -216,6 +216,19 @@ describeMatrix("serve static", (t, { it, expect }) => {
     expect(await res.text()).toBe("");
   });
 
+  it("Ignores if-modified-since that is not an HTTP-date", async () => {
+    const fetchWith = (value: string) =>
+      t.fetch("/test.png", { headers: { "if-modified-since": value } });
+
+    // `Date.parse` accepts these, but they must be ignored (RFC 9110 §13.1.3).
+    expect((await fetchWith("2099-01-01")).status).toBe(200);
+    expect((await fetchWith("2099")).status).toBe(200);
+    expect((await fetchWith("Tue, 31 Feb 2099 00:00:00 GMT")).status).toBe(200);
+    // Obsolete formats are still accepted (RFC 9110 §5.6.7).
+    expect((await fetchWith("Thursday, 01-Jan-37 00:00:00 GMT")).status).toBe(304);
+    expect((await fetchWith("Thu Jan  1 00:00:00 2099")).status).toBe(304);
+  });
+
   it("Handles preconditions (if-match)", async () => {
     // RFC 9110 §13.1.1: strong comparison, `*` matches any current representation.
     expect((await t.fetch("/test.png", { headers: { "if-match": "w/123" } })).status).toBe(200);
