@@ -150,6 +150,8 @@ export function getValidatedQuery<
  *
  * You can use a simple function to validate the query object or use a Standard-Schema compatible library like `zod` to define a schema.
  *
+ * Query values are strings when a key appears once and string arrays when it appears multiple times. H3 does not infer that one value should become an array based on the schema; use a schema transform to choose that behavior. For nested query syntax, parse `event.url.search` with a custom parser and pass the result to your validator directly; `getValidatedQuery` uses H3's flat parser.
+ *
  * @example
  * app.get("/", async (event) => {
  *   const query = await getValidatedQuery(event, (data) => {
@@ -166,6 +168,21 @@ export function getValidatedQuery<
  *       key: z.string(),
  *     }),
  *   );
+ * });
+ * @example
+ * import { z } from "zod";
+ *
+ * const stringOrRepeatedStrings = z.union([
+ *   z.string().transform((value) => [value]),
+ *   z.array(z.string()),
+ * ]);
+ *
+ * app.get("/", async (event) => {
+ *   const query = await getValidatedQuery(
+ *     event,
+ *     z.object({ tag: stringOrRepeatedStrings.optional() }),
+ *   );
+ *   // query.tag is string[] | undefined
  * });
  * @example
  * import * as v from "valibot";
