@@ -49,7 +49,8 @@ export async function validateData<T>(
   options?: { onError?: OnValidateError },
 ): Promise<T> {
   if ("~standard" in fn) {
-    const result = await fn["~standard"].validate(data);
+    const output = normalizeResult(fn["~standard"].validate(data));
+    const result = output instanceof Promise ? await output : output;
     if (result.issues) {
       throw createValidationError(
         options?.onError?.(result) || {
@@ -62,7 +63,8 @@ export async function validateData<T>(
   }
 
   try {
-    const res = await fn(data);
+    const output = normalizeResult(fn(data));
+    const res = output instanceof Promise ? await output : output;
     if (res === false) {
       throw createValidationError(
         options?.onError?.({
