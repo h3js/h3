@@ -1,5 +1,26 @@
 import { kEventRes, kEventResHeaders } from "../../event.ts";
 import type { H3Event } from "../../event.ts";
+import { varyNames } from "./vary.ts";
+
+/**
+ * Merge staged headers into a response's own headers, in place. `Set-Cookie`, `Server-Timing`
+ * and `Vary` are lists: the staged entries are appended to the response's own. Any other staged
+ * header replaces the response's own.
+ *
+ * The merge is deliberately header-agnostic: it can't tell whether a staged value was meant as
+ * a default or as an override, only the code that staged it can (it can inspect the returned
+ * value after `next()`, as the `headers` and `cache` rules do).
+ */
+export function mergeStagedHeaders(target: Headers, staged: Headers): Headers {
+  for (const [name, value] of staged) {
+    if (name === "set-cookie" || name === "server-timing" || name === "vary") {
+      target.append(name, value);
+    } else {
+      target.set(name, value);
+    }
+  }
+  return target;
+}
 
 /** Read a header staged on `event.res` without creating the response. */
 export function getStagedHeader(event: H3Event, name: string): string | null {
@@ -41,10 +62,7 @@ export function detachStagedHeaders(event: H3Event): Headers | undefined {
     // are detached with it. Any other name may select what the handler renders
     // (e.g. middleware reading `accept-language` into the context), so the
     // cache must see it and refuse to store an entry it isn't keyed on.
-    const names = vary
-      .split(",")
-      .map((name) => name.trim())
-      .filter(Boolean);
+    const names = varyNames(vary);
     const rest = names.filter((name) => name.toLowerCase() !== "origin");
     if (rest.length > 0) {
       kept.set("vary", rest.join(", "));
@@ -69,50 +87,16 @@ export function withStagedHeaders(res: Response, staged: Headers): Response {
   if (res.status >= 400) {
     return res;
   }
-  const headers = new Headers(res.headers);
-  mergeStagedHeaders(headers, staged);
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: mergeStagedHeaders(new Headers(res.headers), staged),
+  });
 }
 
 /** Put detached headers back under whatever was staged since, for h3 to render. */
 export function reattachStagedHeaders(event: H3Event, staged: Headers): void {
   const res = event.res;
   const after = res[kEventResHeaders];
-  if (after) {
-    mergeStagedHeaders(staged, after);
-  }
-  res[kEventResHeaders] = staged;
-}
-
-/**
- * Merge `source` into `target` the way h3 merges staged headers into a
- * response, except that `Vary` lists are joined: the entry's own `Vary`
- * declares its cache key and must not be replaced by a staged one.
- */
-function mergeStagedHeaders(target: Headers, source: Headers): void {
-  for (const [name, value] of source) {
-    if (name === "set-cookie") {
-      target.append(name, value);
-    } else if (name === "vary" && target.has("vary")) {
-      appendVary(target, value);
-    } else {
-      target.set(name, value);
-    }
-  }
-}
-
-function appendVary(headers: Headers, value: string): void {
-  const names = headers
-    .get("vary")!
-    .split(",")
-    .map((name) => name.trim());
-  const known = new Set(names.map((name) => name.toLowerCase()));
-  for (const name of value.split(",")) {
-    const trimmed = name.trim();
-    if (trimmed && !known.has(trimmed.toLowerCase())) {
-      known.add(trimmed.toLowerCase());
-      names.push(trimmed);
-    }
-  }
-  headers.set("vary", names.filter(Boolean).join(", "));
+  res[kEventResHeaders] = after ? mergeStagedHeaders(staged, after) : staged;
 }

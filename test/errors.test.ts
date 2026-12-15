@@ -516,4 +516,30 @@ describeMatrix("errors", (t, { it, expect, describe }) => {
     expect(res.status).toBe(401);
     expect(res.headers.get("vary")).toBe("Cookie, Origin");
   });
+
+  it("lets errHeaders replace an error's own header of the same name", async () => {
+    t.app.use((event) => {
+      event.res.errHeaders.set("cache-control", "no-store");
+      event.res.errHeaders.append("vary", "Origin");
+    });
+    t.app.get("/thrown", () => {
+      throw new HTTPError({
+        status: 404,
+        headers: { "cache-control": "public, max-age=60", vary: "Cookie" },
+      });
+    });
+    t.app.get("/returned", () => {
+      return new Response("missing", {
+        status: 404,
+        headers: { "cache-control": "public, max-age=60", vary: "Cookie" },
+      });
+    });
+
+    for (const path of ["/thrown", "/returned"]) {
+      const res = await t.fetch(path);
+      expect(res.status, path).toBe(404);
+      expect(res.headers.get("cache-control"), path).toBe("no-store");
+      expect(res.headers.get("vary"), path).toBe("Cookie, Origin");
+    }
+  });
 });

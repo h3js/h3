@@ -822,6 +822,65 @@ describe("cache rule (ocache-backed, h3/rules/cache)", () => {
     expect(await second.json()).toEqual({ calls: 1 });
   });
 
+  describe("a reflected-origin `cors` + `cache` route with `routeRules()` as route middleware", () => {
+    const createRouteApp = (
+      handler: () => unknown,
+      cacheOptions: { maxAge: number; varies?: string[] },
+    ) => {
+      const app = new H3();
+      app.get("/cached-reflect/:id", handler, {
+        middleware: [
+          routeRules(
+            {
+              "/cached-reflect/**": {
+                cors: { origin: ["https://a.com", "https://b.com"] },
+                cache: cacheOptions,
+              },
+            },
+            { handlers: { cache } },
+          ),
+        ],
+      });
+      return app;
+    };
+    const fetchAs = (app: H3, origin: string) =>
+      app.fetch(new Request("http://localhost/cached-reflect/a", { headers: { origin } }));
+
+    it("keeps the rule's `Vary: Origin` out of the entry", async () => {
+      let calls = 0;
+      const app = createRouteApp(() => ({ calls: ++calls }), { maxAge: 60 });
+
+      const miss = await fetchAs(app, "https://a.com");
+      const hit = await fetchAs(app, "https://b.com");
+
+      expect(miss.headers.get("x-cache")).toBe("MISS");
+      expect(miss.headers.get("vary")).toBe("origin");
+      expect(hit.headers.get("x-cache")).toBe("HIT");
+      expect(hit.headers.get("access-control-allow-origin")).toBe("https://b.com");
+      expect(await hit.json()).toEqual({ calls: 1 });
+    });
+
+    it("keeps the handler's other `Vary` names in the entry", async () => {
+      let calls = 0;
+      const app = createRouteApp(
+        () =>
+          new Response(JSON.stringify({ calls: ++calls }), {
+            headers: { "content-type": "application/json", vary: "accept-language" },
+          }),
+        { maxAge: 60, varies: ["accept-language"] },
+      );
+
+      const miss = await fetchAs(app, "https://a.com");
+      const hit = await fetchAs(app, "https://b.com");
+
+      expect(miss.headers.get("x-cache")).toBe("MISS");
+      expect(miss.headers.get("vary")).toBe("accept-language, origin");
+      expect(hit.headers.get("x-cache")).toBe("HIT");
+      expect(hit.headers.get("vary")).toBe("accept-language, origin");
+      expect(await hit.json()).toEqual({ calls: 1 });
+    });
+  });
+
   it("keeps middleware-staged error headers when the cached handler throws", async () => {
     const app = new H3();
     app.use((event) => {

@@ -201,6 +201,29 @@ describeMatrix("withCacheIsolation", (t, { it, expect }) => {
     expect(res.headers.get("x-handler")).toBe("1");
   });
 
+  it("keeps both middleware and handler Server-Timing entries", async () => {
+    t.app.use((event) => {
+      event.res.headers.append("server-timing", "mw;dur=1");
+    });
+    t.app.get(
+      "/response",
+      withCacheIsolation(() => new Response("hi", { headers: { "server-timing": "db;dur=2" } })),
+    );
+    t.app.get(
+      "/value",
+      withCacheIsolation((event) => {
+        event.res.headers.append("server-timing", "db;dur=2");
+        return "hi";
+      }),
+    );
+
+    const fromResponse = await t.fetch("/response");
+    const fromValue = await t.fetch("/value");
+
+    expect(fromResponse.headers.get("server-timing")).toBe("db;dur=2, mw;dur=1");
+    expect(fromValue.headers.get("server-timing")).toBe("mw;dur=1, db;dur=2");
+  });
+
   it("restores staged headers when the handler throws", async () => {
     t.app.use((event) => {
       event.res.errHeaders.set("x-err", "1");

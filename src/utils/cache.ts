@@ -1,5 +1,6 @@
 import type { H3Event } from "../event.ts";
 import { isCacheMatch } from "./internal/cache.ts";
+import { isPrivateCacheControl, isPublicCacheControl } from "./internal/cache-control.ts";
 import {
   detachStagedHeaders,
   getStagedHeader,
@@ -21,14 +22,6 @@ export interface CacheConditions {
   ifModifiedSince?: string;
 }
 
-// Match a whole comma-separated Cache-Control directive (optionally with an
-// `=value`), anchored to the start of an entry or a comma so we don't match a
-// substring like `x-private` or a quoted value such as `no-cache="private"`.
-// Entries may bundle multiple directives (e.g. "max-age=60, private"), which is
-// why anchoring only to `^` would miss them.
-const RE_PRIVATE = /(?:^|,)\s*(?:private|no-store)(?:\s*=|\s*,|\s*$)/i;
-const RE_PUBLIC = /(?:^|,)\s*public(?:\s*=|\s*,|\s*$)/i;
-
 /**
  * Check request caching headers (`If-None-Match`, `If-Modified-Since`) and add caching headers (Last-Modified, ETag, Cache-Control).
  *
@@ -43,12 +36,12 @@ export function handleCacheHeaders(event: H3Event, opts: CacheConditions): boole
 
   // A response is private when the caller opts into `private` or `no-store`;
   // shared-cache directives (`public`, `s-maxage`) must not be added for it.
-  const isPrivate = RE_PRIVATE.test(joined);
+  const isPrivate = isPrivateCacheControl(joined);
 
   // Default to `public` for shared caches, but never alongside an explicit
   // visibility directive — that would produce contradictory pairs like
   // `public, private` for authenticated/personalized responses.
-  if (!isPrivate && !RE_PUBLIC.test(joined)) {
+  if (!isPrivate && !isPublicCacheControl(joined)) {
     cacheControls.unshift("public");
   }
 
@@ -129,7 +122,7 @@ export function withCacheIsolation<T extends (event: H3Event) => unknown>(
   async function _handlerWithCacheIsolation(event: H3Event) {
     const cacheControl = getStagedHeader(event, "cache-control");
     const privateCacheControl =
-      cacheControl !== null && RE_PRIVATE.test(cacheControl) ? cacheControl : undefined;
+      cacheControl !== null && isPrivateCacheControl(cacheControl) ? cacheControl : undefined;
     const staged = detachStagedHeaders(event);
     let res: unknown;
     try {

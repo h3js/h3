@@ -1,4 +1,4 @@
-import { H3, HTTPError, appendCorsHeaders } from "../../src/index.ts";
+import { H3, HTTPError, HTTPResponse, appendCorsHeaders } from "../../src/index.ts";
 import { describe, expect, it } from "vitest";
 import { routeRules } from "../../src/rules/middleware.ts";
 import { canonicalPath, isPathInScope } from "../../src/rules/internal/scope.ts";
@@ -137,6 +137,22 @@ describe("headers rule on error responses", () => {
     expect(res.status).toBe(404);
     expect(res.headers.get("access-control-allow-origin")).toBe("https://rule.com");
     expect(res.headers.get("vary")).toBe("x-rule");
+  });
+
+  it("wins over a returned success value's own private cache-control", async () => {
+    // e.g. a `proxy` rule over an upstream sending `no-store`: the rule is the
+    // config-level way to make it cacheable.
+    const app = createApp({ "/api/**": { headers: { "cache-control": "s-maxage=60" } } });
+    app.get("/api/http-response", () => {
+      return new HTTPResponse("ok", { headers: { "cache-control": "no-store" } });
+    });
+    app.get("/api/response", () => {
+      return new Response("ok", { headers: { "cache-control": "private, no-cache" } });
+    });
+    for (const path of ["/api/http-response", "/api/response"]) {
+      const res = await app.fetch(new Request(`http://test${path}`));
+      expect(res.headers.get("cache-control"), path).toBe("s-maxage=60");
+    }
   });
 
   it("still wins over a returned error Response's own header", async () => {
