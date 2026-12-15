@@ -16,6 +16,8 @@ import {
   readBody,
   readValidatedBody,
   getValidatedQuery,
+  getValidatedRouterParams,
+  getValidatedCookies,
   defineValidatedHandler,
   defineWebSocketHandler,
   defineLazyEventHandler,
@@ -57,6 +59,19 @@ describe("types", () => {
       });
       const response = handler({} as H3Event);
       expectTypeOf(response).toEqualTypeOf<{ foo: string }>();
+    });
+  });
+
+  it("passes issues to onError when a validation function returns false", () => {
+    defineHandler(async (event) => {
+      await readValidatedBody(event, () => false, { onError: ({ issues }) => ({ data: issues }) });
+      await getValidatedQuery(event, () => false, { onError: ({ issues }) => ({ data: issues }) });
+      await getValidatedRouterParams(event, () => false, {
+        onError: ({ issues }) => ({ data: issues }),
+      });
+      await getValidatedCookies(event, () => false, {
+        onError: ({ issues }) => ({ data: issues }),
+      });
     });
   });
 
@@ -286,6 +301,7 @@ describe("types", () => {
         validate: {
           body: z.object({ title: z.string() }),
           onError: (result) => {
+            expectTypeOf(result.source).toEqualTypeOf<string | undefined>();
             expectTypeOf(result._source).toEqualTypeOf<string | undefined>();
             return { status: 422, message: "Invalid", data: result.issues };
           },

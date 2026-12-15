@@ -265,11 +265,12 @@ describe("handler.ts", () => {
         query: z.object({
           id: z.string().min(3),
         }),
-        onError: ({ _source, issues }) => {
+        onError: ({ source, _source, issues }) => {
           return {
             status: 500,
             statusText: `Custom Zod ${_source} validation error`,
             message: summarize(issues),
+            data: { source, fields: issues.map((issue) => issue.path?.join(".")) },
           };
         },
       },
@@ -383,6 +384,7 @@ describe("handler.ts", () => {
           status: 500,
           statusText: "Custom Zod body validation error",
           message: "- Invalid input: expected string, received number",
+          data: { source: "body", fields: ["name"] },
         });
         expect(res.status).toBe(500);
       });
@@ -398,6 +400,7 @@ describe("handler.ts", () => {
           status: 500,
           statusText: "Custom Zod headers validation error",
           message: "- Missing required header",
+          data: { source: "headers", fields: ["x-token"] },
         });
         expect(res.status).toBe(500);
       });
@@ -414,9 +417,35 @@ describe("handler.ts", () => {
           status: 500,
           statusText: "Custom Zod query validation error",
           message: "- Too small: expected string to have >=3 characters",
+          data: { source: "query", fields: ["id"] },
         });
         expect(res.status).toBe(500);
       });
+    });
+
+    it("keeps the request source when the schema reports its own source", async () => {
+      const schema = {
+        "~standard": {
+          version: 1 as const,
+          vendor: "test",
+          validate: () => ({
+            issues: [{ message: "Invalid" }],
+            source: "schema",
+            _source: "schema",
+          }),
+        },
+      };
+      const handler = defineValidatedHandler({
+        validate: {
+          query: schema,
+          onError: ({ source, _source }) => ({ message: `${source}/${_source}` }),
+        },
+        handler: () => "ok",
+      });
+
+      const res = await handler.fetch("/");
+
+      expect(await res.json()).toMatchObject({ message: "query/query" });
     });
 
     describe("async validation", () => {

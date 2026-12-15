@@ -1,4 +1,4 @@
-import { type ErrorDetails, HTTPError } from "../../error.ts";
+import { type ErrorDetails, type ErrorInput, HTTPError } from "../../error.ts";
 
 import type { ServerRequest } from "srvx";
 import type { StandardSchemaV1, FailureResult, InferOutput, Issue } from "./standard-schema.ts";
@@ -13,7 +13,11 @@ export type ValidateFunction<T, TSchema extends StandardSchemaV1 = StandardSchem
 export type ValidateIssues = ReadonlyArray<Issue>;
 
 export type OnValidateError<TSource extends string = string> = (
-  result: FailureResult & { _source?: TSource },
+  result: FailureResult & {
+    source?: TSource;
+    /** @deprecated Use `source`. */
+    _source?: TSource;
+  },
 ) => ErrorDetails;
 
 const VALIDATION_FAILED = "Validation failed";
@@ -69,7 +73,7 @@ export async function validateData<T>(
     }
     return res ?? (data as T);
   } catch (error) {
-    throw createValidationError(error as Error);
+    throw createValidationError(error as Error, { thrown: true });
   }
 }
 
@@ -130,7 +134,7 @@ export async function validatedRequest<
             .then((result) => {
               if (result.issues) {
                 throw createValidationError(
-                  validate.onError?.({ _source: "body", ...result }) || {
+                  validate.onError?.({ ...result, source: "body", _source: "body" }) || {
                     message: VALIDATION_FAILED,
                     issues: result.issues,
                   },
@@ -205,7 +209,7 @@ async function validateSource<TSource extends "headers" | "query", T = unknown>(
   const result = await fn["~standard"].validate(data);
   if (result.issues) {
     throw createValidationError(
-      onError?.({ _source: source, ...result }) || {
+      onError?.({ ...result, source, _source: source }) || {
         message: VALIDATION_FAILED,
         issues: result.issues,
       },
@@ -214,20 +218,28 @@ async function validateSource<TSource extends "headers" | "query", T = unknown>(
   return result.value;
 }
 
-function createValidationError(cause: Error | HTTPError | ErrorDetails | FailureResult) {
-  return HTTPError.isError(cause)
-    ? cause
-    : new HTTPError({
-        cause,
-        status: (cause as HTTPError)?.status || 400,
-        statusText: (cause as HTTPError)?.statusText || VALIDATION_FAILED,
-        message: (cause as HTTPError)?.message || VALIDATION_FAILED,
-        data: {
-          issues: (cause as FailureResult)?.issues,
-          message:
-            cause instanceof Error
-              ? VALIDATION_FAILED
-              : (cause as ErrorDetails)?.message || VALIDATION_FAILED,
-        },
-      });
+function createValidationError(cause: ErrorDetails | FailureResult, options?: { thrown: boolean }) {
+  if (HTTPError.isError(cause)) {
+    return cause;
+  }
+
+  // Only onError can opt into sending custom data and body fields to the client.
+  const input = cause as ErrorInput;
+  const details = options?.thrown ? undefined : input;
+  const message = input?.message || VALIDATION_FAILED;
+
+  return new HTTPError({
+    cause,
+    status: input?.status || details?.statusCode || 400,
+    statusText: input?.statusText || details?.statusMessage || VALIDATION_FAILED,
+    message,
+    data:
+      details?.data === undefined
+        ? {
+            issues: (cause as FailureResult)?.issues,
+            message: cause instanceof Error ? VALIDATION_FAILED : message,
+          }
+        : details.data,
+    body: details?.body,
+  });
 }

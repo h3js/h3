@@ -81,7 +81,7 @@ describe("defineRoute", () => {
       route: "/users",
       validate: {
         query: z.object({ id: z.string().uuid() }),
-        onError: (result) => ({ status: 422, message: `Invalid ${result._source}` }),
+        onError: (result) => ({ status: 422, message: `Invalid ${result.source}` }),
       },
       handler: () => "ok",
     });
