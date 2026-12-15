@@ -21,7 +21,10 @@ const CHUNKS_MAX_LENGTH = 4000;
  * ```
  */
 export function parseCookies(event: HTTPEvent): Record<string, string | undefined> {
-  return parseCookie(event.req.headers.get("cookie") || "");
+  return Object.assign(
+    Object.create(null) as Record<string, string | undefined>,
+    _parseCookies(event),
+  );
 }
 
 /**
@@ -66,7 +69,7 @@ export function getValidatedCookies(
  * ```
  */
 export function getCookie(event: HTTPEvent, name: string): string | undefined {
-  return parseCookies(event)[name];
+  return _parseCookies(event)[name];
 }
 
 /**
@@ -152,7 +155,7 @@ export function deleteCookie(
  * ```
  */
 export function getChunkedCookie(event: HTTPEvent, name: string): string | undefined {
-  const cookies = parseCookies(event);
+  const cookies = _parseCookies(event);
   const mainCookie = cookies[name];
   if (!mainCookie || !mainCookie.startsWith(CHUNKED_COOKIE)) {
     return mainCookie;
@@ -363,4 +366,27 @@ function splitCookieValue(
 
 function chunkCookieName(name: string, chunkNumber: number): string {
   return `${name}.${chunkNumber}`;
+}
+
+const kParsedCookies = /* @__PURE__ */ Symbol("h3.parsedCookies");
+
+type CookieCache = [raw: string, cookies: Record<string, string | undefined>];
+
+// Parsed cookies are cached on the event and reused while the raw header is unchanged.
+// The cached object must not be exposed to callers (see `parseCookies`).
+function _parseCookies(
+  event: HTTPEvent & { [kParsedCookies]?: CookieCache },
+): Record<string, string | undefined> {
+  const raw = event.req.headers.get("cookie") || "";
+  const cached = event[kParsedCookies];
+  if (cached?.[0] === raw) {
+    return cached[1];
+  }
+  const cookies = parseCookie(raw);
+  try {
+    event[kParsedCookies] = [raw, cookies];
+  } catch {
+    // Non-writable event (frozen object, read-only proxy): skip caching
+  }
+  return cookies;
 }
