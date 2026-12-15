@@ -14,6 +14,12 @@ describe("validation scheduling", () => {
     expect(callsBeforeAwait).toBe(1);
   });
 
+  it("waits for an asynchronous schema transform", async () => {
+    const schema = z.object({ id: z.string().transform(async (id) => Number(id)) });
+
+    await expect(getValidatedQuery(event, schema)).resolves.toEqual({ id: 42 });
+  });
+
   it("reports a synchronous false result before returning a rejected promise", async () => {
     const onError = vi.fn(() => ({ status: 422 }));
     const pending = getValidatedQuery(event, () => false, { onError });
