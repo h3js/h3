@@ -78,7 +78,7 @@ export interface RouteDefinition<
  * const userRoute = defineRoute({
  *    method: 'POST',
  *    validate: {
- *      query: z.object({ id: z.string().uuid() }),
+ *      query: z.object({ id: z.uuid() }),
  *      body: z.object({ name: z.string() }),
  *    },
  *    handler: (event) => {
