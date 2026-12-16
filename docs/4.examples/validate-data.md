@@ -153,7 +153,7 @@ If you send an invalid request and the validation fails, H3 will throw a `400 Va
 
 ## Custom Validation Errors
 
-Pass `onError` to a validation utility to customize the error response. H3 calls it with the `issues` a schema reports or with a single `Validation failed` issue when a validation function returns `false`. If a validation function throws, H3 skips `onError` and responds with `400 Validation failed`, using the thrown error's message (throw an `HTTPError` to choose the response yourself).
+Pass `onError` to a validation utility to customize the error response. H3 calls it with the `issues` a schema reports or with a single `Validation failed` issue when a validation function returns `false`. If a validation function throws, H3 skips `onError`: a thrown `HTTPError` is sent unchanged, and any other error becomes a validation error with the thrown error's message, keeping its `status`, `statusText` and `headers` (`400 Validation failed` by default).
 
 For example, return `422` and send only the issue messages to the client:
 

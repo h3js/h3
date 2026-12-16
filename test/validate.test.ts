@@ -279,6 +279,48 @@ describeMatrix("validate", (t, { it, describe, expect }) => {
         expect(error).not.toHaveProperty("trace");
       });
 
+      it("keeps status, statusText and headers of errors thrown by a validator", async () => {
+        t.app.post("/thrown-status", (event) =>
+          readValidatedBody(event, () => {
+            throw Object.assign(new Error("Conflict"), {
+              status: 409,
+              statusText: "Conflict",
+              headers: { "x-thrown": "1" },
+            });
+          }),
+        );
+
+        const res = await t.fetch("/thrown-status", { method: "POST", body: "{}" });
+
+        expect(res.status).toBe(409);
+        expect(res.statusText).toBe("Conflict");
+        expect(res.headers.get("x-thrown")).toBe("1");
+        expect(await res.json()).toMatchObject({
+          message: "Conflict",
+          data: { message: "Validation failed" },
+        });
+      });
+
+      it("does not copy data, body or statusCode from an Error returned by onError", async () => {
+        t.app.post("/returned-error", (event) =>
+          readValidatedBody(event, () => false, {
+            onError: () =>
+              Object.assign(new Error("Upstream"), {
+                statusCode: 409,
+                data: { upstream: true },
+                body: { trace: "internal" },
+              }),
+          }),
+        );
+
+        const res = await t.fetch("/returned-error", { method: "POST", body: "{}" });
+
+        expect(res.status).toBe(400);
+        const error = await res.json();
+        expect(error.data).toEqual({ message: "Validation failed" });
+        expect(error).not.toHaveProperty("trace");
+      });
+
       it("Custom error message", async () => {
         const res = await t.fetch("/custom-error", {
           method: "POST",

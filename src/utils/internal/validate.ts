@@ -218,9 +218,10 @@ function createValidationError(cause: ErrorDetails | FailureResult, options?: { 
     return cause;
   }
 
-  // Only onError can opt into sending custom data and body fields to the client.
+  // Only plain details returned by onError can opt into sending custom data and body fields to
+  // the client: thrown values and Error instances (e.g. an upstream fetch error) keep the defaults.
   const input = cause as ErrorInput;
-  const details = options?.thrown ? undefined : input;
+  const details = options?.thrown || cause instanceof Error ? undefined : input;
   const message = input?.message || VALIDATION_FAILED;
 
   return new HTTPError({

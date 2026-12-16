@@ -196,7 +196,7 @@ describeMatrix("errors", (t, { it, expect, describe }) => {
     });
   });
 
-  it("logs an unhandled error once and renders the error passed to onError", async () => {
+  it("logs an unhandled error once when onError returns nothing", async () => {
     const log = vi.mocked(console.error);
     log.mockReset();
     const original = Object.assign(new Error("Upstream failure"), { status: 401 });
