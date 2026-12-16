@@ -101,6 +101,8 @@ export function handleCacheHeaders(event: H3Event, opts: CacheConditions): boole
  *
  * Properties of the wrapped handler (such as ocache's `invalidate`, `expire` and `resolveKeys`) are copied to the returned handler.
  *
+ * The handler still sees `event.context` and `event.runtime`. The wrapper can't add values to the wrapped handler's cache key, so it doesn't hide them. Keep both out of the cached output, or add the values it reads to the cache key yourself. The `cache` route rule's `allowContext` option does both for you.
+ *
  * @example
  * import { handleCacheHeaders, toResponse, withCacheIsolation } from "h3";
  * import { defineCachedHandler } from "ocache";
