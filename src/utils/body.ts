@@ -127,9 +127,7 @@ export async function readValidatedBody<
 >(
   event: TEvent,
   validate: (data: TInput) => ValidateResult<TOutput> | Promise<ValidateResult<TOutput>>,
-  options?: ReadBodyOptions & {
-    onError?: () => ErrorDetails;
-  },
+  options?: ReadBodyOptions & { onError?: (result: FailureResult) => ErrorDetails },
 ): Promise<TOutput>;
 /**
  * Tries to read the request body via `readBody`, then uses the provided validation schema or function and either throws a validation error or returns the result.

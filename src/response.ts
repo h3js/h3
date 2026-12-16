@@ -142,6 +142,7 @@ function prepareResponse(
   event: H3Event,
   config: H3Config,
   nested?: boolean,
+  logged?: HTTPError,
 ): Response | Promise<Response> {
   if (val === kHandled) {
     return new FastResponse(null);
@@ -168,7 +169,8 @@ function prepareResponse(
         error.stack = val.stack;
       }
     }
-    if (error.unhandled && !config.silent) {
+    // `logged` is the error passed to `onError`, rendered again when the hook returns nothing
+    if (error.unhandled && !config.silent && error !== logged) {
       console.error(error);
     }
     const { onError } = config;
@@ -177,7 +179,7 @@ function prepareResponse(
       return Promise.resolve()
         .then(() => onError(error, event))
         .catch(toError)
-        .then((newVal) => prepareResponse(newVal ?? val, event, config, true));
+        .then((newVal) => prepareResponse(newVal ?? error, event, config, true, error));
     }
     // `errorResponse` merges `errHeaders` into the response it builds, so clear the
     // prepared response before rendering. With `onError` configured the rendered
