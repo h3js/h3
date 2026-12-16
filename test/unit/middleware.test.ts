@@ -1,10 +1,78 @@
 import { describe, expect, test, vi } from "vitest";
 import { toMiddleware } from "../../src/middleware.ts";
-import { H3, mockEvent } from "../../src/index.ts";
+import { defineHandler, defineJsonRpcHandler, H3, mockEvent } from "../../src/index.ts";
 
 import type { Middleware } from "../../src/types/handler.ts";
 
 describe("toMiddleware", () => {
+  test("keeps middleware on a composed handler", () => {
+    const handler = vi.fn(() => "secret");
+    const authGuard: Middleware = (event, next) =>
+      event.req.headers.has("authorization") ? next() : new Response(null, { status: 403 });
+    const middleware = toMiddleware(defineHandler({ middleware: [authGuard], handler }));
+    const next = vi.fn();
+
+    expect(middleware(mockEvent("/"), next)).toMatchObject({ status: 403 });
+    expect(handler).not.toHaveBeenCalled();
+    const allowed = mockEvent("/", { headers: { authorization: "ok" } });
+    expect(middleware(allowed, next)).toBe("secret");
+    expect(handler).toHaveBeenCalledOnce();
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  test("falls through on 404 and undefined from a composed handler", async () => {
+    const guard = vi.fn();
+    const handler = vi.fn().mockResolvedValueOnce(new Response(null, { status: 404 }));
+    const middleware = toMiddleware(defineHandler({ middleware: [guard], handler }));
+    const next = vi.fn(() => "fallback");
+
+    expect(await middleware(mockEvent("/"), next)).toBe("fallback");
+    expect(middleware(mockEvent("/"), next)).toBe("fallback");
+    expect(guard).toHaveBeenCalledTimes(2);
+    expect(next).toHaveBeenCalledTimes(2);
+  });
+
+  test("runs JSON-RPC middleware before dispatching a method", async () => {
+    const method = vi.fn(() => "secret");
+    const middleware = toMiddleware(
+      defineJsonRpcHandler({
+        middleware: [() => new Response(null, { status: 403 })],
+        methods: { read: method },
+      }),
+    );
+    const event = mockEvent("/rpc", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "read" }),
+    });
+    expect(await middleware(event, vi.fn())).toMatchObject({ status: 403 });
+    expect(method).not.toHaveBeenCalled();
+  });
+
+  test.each([undefined, null])("treats %s as a noop", (input) => {
+    const middleware = toMiddleware(input);
+    const next = vi.fn(() => "fallback");
+    expect(middleware.name).toBe("noopMiddleware");
+    expect(middleware(mockEvent("/"), next)).toBe("fallback");
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  test("uses fetch for a non-H3 object with a handler property", async () => {
+    const input = {
+      fetch: () => new Response("from-fetch"),
+      handler: () => "raw",
+    };
+    for (const fetchable of [input, Object.assign(Object.create(null), input)]) {
+      const result = await toMiddleware(fetchable)(mockEvent("/"), vi.fn());
+      expect(await (result as Response).text()).toBe("from-fetch");
+    }
+  });
+
+  test("uses the event handler of an H3 app", () => {
+    const middleware = toMiddleware(new H3().get("/", () => "sub"));
+    expect(middleware(mockEvent("/"), vi.fn())).toBe("sub");
+  });
+
   test("fetchable", async () => {
     const middleware = toMiddleware({
       fetch() {

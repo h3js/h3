@@ -2,6 +2,7 @@ import type { ServerRequest } from "srvx";
 import { H3Event, type HTTPEvent } from "./event.ts";
 import { composeHandler } from "./middleware.ts";
 import { toError, toResponse } from "./response.ts";
+import { isH3 } from "./utils/internal/h3.ts";
 
 import type {
   EventHandler,
@@ -15,7 +16,7 @@ import type {
   ResolvedRequest,
 } from "./types/handler.ts";
 import type { StandardSchemaV1, InferOutput } from "./utils/internal/standard-schema.ts";
-import { NoHandler, type H3Core } from "./h3.ts";
+import { NoHandler } from "./h3.ts";
 import { validatedRequest, validatedURL, type OnValidateError } from "./utils/internal/validate.ts";
 
 // --- event handler ---
@@ -45,9 +46,14 @@ export function defineHandler(input: EventHandler | EventHandlerObject): EventHa
   const composed = input.middleware?.length && composeHandler(input.middleware, handler);
   const eventHandler = handlerWithFetch(composed || handler);
 
-  // When middleware is composed, `.fetch` must stay the composed one: assigning `input` would
-  // restore the raw `input.fetch` and requests made through it would bypass the middleware
-  return Object.assign(eventHandler, input, composed && { fetch: eventHandler.fetch });
+  // A copied `input.fetch` could bypass middleware or a replacement handler.
+  return Object.assign(
+    eventHandler,
+    input,
+    (composed || input.handler) && {
+      fetch: eventHandler.fetch,
+    },
+  );
 }
 
 type StringHeaders<T> = {
@@ -255,11 +261,8 @@ export function toEventHandler<TRequest extends EventHandlerRequest = EventHandl
   if (typeof handler === "function") {
     return handler as EventHandler<ResolvedRequest<TRequest>>;
   }
-  if (
-    typeof (handler as H3Core)?.handler === "function" &&
-    ((handler as H3Core).constructor as Partial<Pick<typeof H3Core, "~h3">> | undefined)?.["~h3"]
-  ) {
-    return (handler as H3Core).handler as EventHandler<ResolvedRequest<TRequest>>;
+  if (isH3(handler)) {
+    return handler.handler as EventHandler<ResolvedRequest<TRequest>>;
   }
   if (typeof handler?.fetch === "function") {
     return function _fetchHandler(event) {

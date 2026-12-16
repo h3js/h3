@@ -1,10 +1,98 @@
+import { z } from "zod/v4";
 import { H3 } from "../src/h3.ts";
+import { defineHandler, defineValidatedHandler, toEventHandler } from "../src/handler.ts";
+import { toMiddleware } from "../src/middleware.ts";
 import { withBase } from "../src/utils/base.ts";
 import { HTTPError } from "../src/error.ts";
 import { describeMatrix } from "./_setup.ts";
 
 describeMatrix("mount", (t, { it, expect, describe }) => {
   describe("mount fetch", () => {
+    it("runs a composed handler and its middleware with the base stripped", async () => {
+      const handler = defineHandler({
+        middleware: [
+          (event) => {
+            if (event.url.pathname === "/private") {
+              return new Response(null, { status: 403 });
+            }
+          },
+        ],
+        handler: (event) => event.url.pathname,
+      });
+      t.app.mount("/api", handler);
+
+      expect((await t.fetch("/api/private")).status).toBe(403);
+      expect(await (await t.fetch("/api/public")).text()).toBe("/public");
+    });
+
+    it("preserves this for a fetchable with a handler property", async () => {
+      const input = {
+        handler: "raw",
+        fetch(req: Request) {
+          return new Response(`${this.handler}:${new URL(req.url).pathname}`);
+        },
+      };
+      t.app.mount("/api", input);
+      expect(await (await t.fetch("/api/test")).text()).toBe("raw:/test");
+    });
+
+    it("uses the replacement handler when spreading a handler with fetch", async () => {
+      const original = defineHandler(() => "original");
+      const replacement = defineHandler({ ...original, handler: () => "replacement" });
+      t.app.mount("/api", replacement);
+      expect(await (await t.fetch("/api")).text()).toBe("replacement");
+    });
+
+    it("runs validation when spreading a handler with fetch", async () => {
+      const original = defineHandler(() => "original");
+      const validated = defineValidatedHandler({
+        ...original,
+        validate: { query: z.object({ id: z.string() }) },
+        handler: (event) => `validated:${event.url.searchParams.get("id")}`,
+      });
+      t.app.mount("/api", validated);
+      expect((await t.fetch("/api")).status).toBe(400);
+      expect(await (await t.fetch("/api?id=123")).text()).toBe("validated:123");
+    });
+
+    it("reads the fetch getter once at registration and preserves this", async () => {
+      let reads = 0;
+      const input = {
+        value: "bound",
+        get fetch() {
+          reads++;
+          return function (this: { value: string }) {
+            return new Response(this.value);
+          };
+        },
+      };
+      t.app.mount("/api", input);
+      expect(reads).toBe(1);
+      expect(await (await t.fetch("/api")).text()).toBe("bound");
+      expect(reads).toBe(1);
+    });
+
+    for (const method of ["mount", "toMiddleware", "toEventHandler"]) {
+      it(`${method}() skips the constructor of a fetchable without a handler`, async () => {
+        const input = {
+          get constructor(): never {
+            throw new Error("read");
+          },
+          fetch: () => new Response("ok"),
+        };
+        if (method === "mount") {
+          t.app.mount("/api", input);
+        } else if (method === "toMiddleware") {
+          t.app.use(toMiddleware(input));
+        } else {
+          t.app.get("/api", toEventHandler(input)!);
+        }
+        const res = await t.fetch("/api");
+        expect(res.status).toBe(200);
+        expect(await res.text()).toBe("ok");
+      });
+    }
+
     it("works with fetch function passed", async () => {
       t.app.mount("/test", (req) => new Response(new URL(req.url).pathname));
       expect(await t.fetch("/test").then((r) => r.text())).toBe("/");
@@ -77,6 +165,15 @@ describeMatrix("mount", (t, { it, expect, describe }) => {
   });
 
   describe("mount H3", () => {
+    for (const method of ["mount", "use"] as const) {
+      it(`${method}() registers routes from an H3 subclass`, async () => {
+        class SubH3 extends H3 {}
+        const subApp = new SubH3().get("/test", (event) => event.url.pathname);
+        t.app[method]("/api", subApp);
+        expect(await (await t.fetch("/api/test")).text()).toBe("/api/test");
+      });
+    }
+
     it("works with H3 handler", async () => {
       t.app.mount(
         "/test",

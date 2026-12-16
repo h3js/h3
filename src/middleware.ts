@@ -1,11 +1,11 @@
 import { kNotFound } from "./response.ts";
+import { isH3 } from "./utils/internal/h3.ts";
 import { normalizeRoute } from "./utils/internal/path.ts";
 import { createRouteMatcher } from "./utils/internal/route.ts";
 
 import type { H3Event } from "./event.ts";
 import type { MiddlewareOptions } from "./types/h3.ts";
-import type { EventHandler, FetchableObject, HTTPHandler, Middleware } from "./types/handler.ts";
-import type { H3Core } from "./h3.ts";
+import type { EventHandler, HTTPHandler, Middleware } from "./types/handler.ts";
 
 export function defineMiddleware(input: Middleware): Middleware {
   return input;
@@ -159,16 +159,18 @@ function isUnhandledResponse(val: unknown) {
  *
  * If FetchableObject or Handler returns a Response with 404 status, the next middleware will be called.
  */
-export function toMiddleware(input: HTTPHandler | Middleware | undefined): Middleware {
-  let h = (input as H3Core).handler || (input as EventHandler | Middleware);
-  let isFunction = typeof h === "function";
-  if (!isFunction && typeof (input as FetchableObject)?.fetch === "function") {
-    isFunction = true;
-    h = function _fetchHandler(event: H3Event) {
-      return (input as FetchableObject).fetch(event.req);
+export function toMiddleware(input: HTTPHandler | Middleware | null | undefined): Middleware {
+  let h: EventHandler;
+  if (typeof input === "function") {
+    // defineHandler copies the raw .handler onto the composed function.
+    h = input as EventHandler;
+  } else if (isH3(input)) {
+    h = input.handler;
+  } else if (typeof input?.fetch === "function") {
+    h = function _fetchHandler(event) {
+      return input.fetch(event.req);
     };
-  }
-  if (!isFunction) {
+  } else {
     return function noopMiddleware(event, next) {
       return next();
     };

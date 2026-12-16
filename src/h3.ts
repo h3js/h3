@@ -11,6 +11,7 @@ import {
 
 import type { ComposedMiddleware } from "./middleware.ts";
 import { requestWithBaseURL } from "./utils/request.ts";
+import { isH3 } from "./utils/internal/h3.ts";
 import { hasEmptySegmentAfterBase, normalizeRoute, stripBase } from "./utils/internal/path.ts";
 
 import type { ServerRequest } from "srvx";
@@ -184,7 +185,7 @@ export const H3 = /* @__PURE__ */ (() => {
       // Same normalization the mounted routes get from `on()`, minus the
       // trailing slash: a base is a prefix, not a route.
       base = !base || base === "/" ? "" : normalizeRoute(base).replace(/\/$/, "");
-      if ("handler" in input) {
+      if (isH3(input)) {
         if (input["~middleware"].length > 0) {
           this["~middleware"].push((event, next) => {
             const originalPathname = event.url.pathname;
@@ -230,7 +231,9 @@ export const H3 = /* @__PURE__ */ (() => {
           });
         }
       } else {
-        const fetchHandler = "fetch" in input ? input.fetch : input;
+        const fetch = "fetch" in input ? input.fetch : undefined;
+        const fetchHandler =
+          typeof fetch === "function" ? fetch.bind(input) : (input as FetchHandler);
         this.all(`${base}/**`, function _mountedMiddleware(event) {
           if (hasEmptySegmentAfterBase(event.url.pathname, base)) {
             throw new HTTPError({ status: 404 });
@@ -290,7 +293,7 @@ export const H3 = /* @__PURE__ */ (() => {
         fn = arg1 as Middleware | H3Type;
         opts = arg2 as MiddlewareOptions;
       }
-      if (typeof fn !== "function" && "handler" in (fn as object)) {
+      if (isH3(fn)) {
         return this.mount(route || "", fn);
       }
       this["~middleware"].push(normalizeMiddleware(fn as Middleware, { ...opts, route }));
