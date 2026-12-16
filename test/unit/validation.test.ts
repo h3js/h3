@@ -31,6 +31,7 @@ describe("validation scheduling", () => {
 
   it("reads a thenable validator's then method only once", async () => {
     const then = vi.fn(() => (resolve: (valid: boolean) => void) => resolve(false));
+    // oxlint-disable-next-line unicorn/no-thenable -- count reads of a thenable getter
     const result = Object.defineProperty({}, "then", { get: then });
 
     await expect(getValidatedQuery(event, () => result)).rejects.toMatchObject({ status: 400 });

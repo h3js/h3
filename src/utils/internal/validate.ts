@@ -192,11 +192,11 @@ function validateSource<T>(
       );
     }
     const value = normalizeResult(result.value as T | Promise<T>);
-    return value instanceof Promise ? Promise.resolve(value).then(apply) : apply(value);
+    return value instanceof Promise ? value.then(apply) : apply(value);
   };
 
   const result = normalizeResult(schema["~standard"].validate(data));
-  return result instanceof Promise ? Promise.resolve(result).then(finish) : finish(result);
+  return result instanceof Promise ? result.then(finish) : finish(result);
 }
 
 // Normalize foreign promises and thenables without reading a `then` getter twice.
