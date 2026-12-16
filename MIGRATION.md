@@ -75,9 +75,9 @@ H3 migrated to a brand new route-matching engine ([🌳 rou3](https://rou3.h3.de
 
 - Middleware added with `app.use("/path", handler)` only matches `/path` (not `/path/foo/bar`). For matching all subpaths like before, it should be updated to `app.use("/path/**", handler)`.
 - The `event.path` received in each handler will have a full path without omitting the prefixes. use `withBase(base, handler)` utility to make prefixed app. (example: `withBase("/api", app.handler)`).
-- **`router.add(path, method: Method | Method[]` signature is changed to `router.add(method: Method, path)`**
-- `router.use(path, handler)` is deprecated. Use `router.all(path, handler)` instead.
-- `app.use(() => handler, { lazy: true })` is no supported anymore. Instead you can use `app.use(defineLazyEventHandler(() => handler), { lazy: true })`.
+- `router.add(path, handler, method?: Method | Method[])` is removed (router functionality is now on `H3`). Migrate single-method routes to `app.on(method, path, handler)` (or method shortcuts such as `app.get(path, handler)`), omitted methods to `app.all(path, handler)`, and method arrays to separate `app.on(...)` calls.
+- `router.use(path, handler)` is removed. Use `app.all(path, handler)` instead.
+- `app.use(() => handler, { lazy: true })` is no longer supported. Use `app.use(defineLazyEventHandler(() => handler))` instead (see [Lazy Handlers](/guide/basics/handler#lazy-handlers)).
 - `app.use(["/path1", "/path2"], ...)` and `app.use("/path", [handler1, handler2])` are not supported anymore. Instead, use multiple `app.use()` calls.
 - `app.resolve(path)` removed.
 
