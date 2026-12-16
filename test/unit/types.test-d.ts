@@ -64,13 +64,17 @@ describe("types", () => {
 
   it("passes issues to onError when a validation function returns false", () => {
     defineHandler(async (event) => {
-      await readValidatedBody(event, () => false, { onError: ({ issues }) => ({ data: issues }) });
-      await getValidatedQuery(event, () => false, { onError: ({ issues }) => ({ data: issues }) });
+      await readValidatedBody(event, () => false, {
+        onError: ({ issues }) => ({ message: issues[0]?.message }),
+      });
+      await getValidatedQuery(event, () => false, {
+        onError: ({ issues }) => ({ message: issues[0]?.message }),
+      });
       await getValidatedRouterParams(event, () => false, {
-        onError: ({ issues }) => ({ data: issues }),
+        onError: ({ issues }) => ({ message: issues[0]?.message }),
       });
       await getValidatedCookies(event, () => false, {
-        onError: ({ issues }) => ({ data: issues }),
+        onError: ({ issues }) => ({ message: issues[0]?.message }),
       });
     });
   });

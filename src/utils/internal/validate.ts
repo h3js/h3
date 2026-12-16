@@ -22,6 +22,7 @@ export type ValidateIssues = ReadonlyArray<Issue>;
  * Customize the HTTPError when a schema reports issues or a validation function returns `false`.
  * `defineValidatedHandler` and `defineRoute` also pass the request part that failed as `_source`.
  * Return an HTTPError to throw it unchanged, or supply details such as `status`, `data` and `body`.
+ * `data` and `body` are sent to the client as returned.
  */
 export type OnValidateError<TSource extends string = string> = (
   result: FailureResult & { _source?: TSource },

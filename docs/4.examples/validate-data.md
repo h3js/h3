@@ -155,7 +155,7 @@ If you send an invalid request and the validation fails, H3 will throw a `400 Va
 
 Pass `onError` to a validation utility to customize the error response. H3 calls it with the `issues` a schema reports or with a single `Validation failed` issue when a validation function returns `false`. If a validation function throws, H3 skips `onError`: a thrown `HTTPError` is sent unchanged, and any other error becomes a validation error with the thrown error's message, keeping its `status`, `statusText` and `headers` (`400 Validation failed` by default).
 
-For example, return `422` and send only the issue messages to the client:
+For example, return `422` and tell the client which fields failed:
 
 ```ts
 import { readValidatedBody } from "h3";
@@ -171,21 +171,27 @@ app.post("/users", async (event) => {
     onError: ({ issues }) => ({
       status: 422,
       message: "Invalid user",
-      data: { errors: issues.map((issue) => issue.message) },
+      data: {
+        fields: issues.map((issue) =>
+          issue.path
+            ?.map((segment) => (typeof segment === "object" ? segment.key : segment))
+            .join("."),
+        ),
+      },
     }),
   });
   return `Hello ${body.name}!`;
 });
 ```
 
-If you send `{ "name": "Jo", "age": 42 }`, the response includes `data: { errors: ["Invalid length: Expected >=3 but received 2"] }`.
+If you send `{ "name": "Jo", "age": 42 }`, the response includes `data: { fields: ["name"] }`.
 
 You can return `status`, `statusText`, `message`, `headers`, `data` and `body` from `onError`. H3 puts `data` under the `data` key and adds the properties of `body` to the top level of the response. If you omit `data`, H3 builds it from the message and any `issues` you return. You can also return an `HTTPError` instance. H3 throws it unchanged.
 
 With `defineValidatedHandler` and `defineRoute`, `validate.onError` also receives `_source` (`"body"`, `"headers"` or `"query"`). Standalone validation utilities don't add a source.
 
 > [!WARNING]
-> By default, H3 sends schema issues to the client. They can include input values. Use `onError` to return only the details you want to share.
+> By default, H3 sends schema issues to the client. They can include input values. Use `onError` to return only the details you want to share. Whatever `onError` returns in `data` and `body` is sent as-is, so pick the fields you need instead of returning `issues` directly.
 
 ## Safe Parsing
 
