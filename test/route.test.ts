@@ -74,6 +74,27 @@ describe("defineRoute", () => {
     });
   });
 
+  it("validates route params before calling the handler", async () => {
+    const app = new H3();
+    app.register(
+      defineRoute({
+        method: "GET",
+        route: "/users/:id",
+        validate: {
+          params: z.object({ id: z.coerce.number() }),
+          onError: ({ _source }) => ({ status: 422, message: `Invalid ${_source}` }),
+        },
+        handler: (event) => event.context.params,
+      }),
+    );
+
+    const valid = await app.request("/users/42");
+    expect(await valid.json()).toEqual({ id: 42 });
+    const invalid = await app.request("/users/bad");
+    expect(invalid.status).toBe(422);
+    expect(await invalid.json()).toMatchObject({ message: "Invalid params" });
+  });
+
   it("should use validate.onError for validation failures", async () => {
     const app = new H3();
     const routePlugin = defineRoute({

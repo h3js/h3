@@ -250,10 +250,10 @@ export function getValidatedQuery(
  *   getRouterParams(event, { decode: true }); // { rest: "%2e%2e/x" } — still encoded, do not decode again
  * });
  */
-export function getRouterParams(
-  event: HTTPEvent,
+export function getRouterParams<TEvent extends HTTPEvent>(
+  event: TEvent,
   opts: { decode?: boolean } = {},
-): NonNullable<H3Event["context"]["params"]> {
+): RouterParams<TEvent> {
   // Fallback object needs to be returned in case router is not used (#149)
   const context = getEventContext<H3EventContext>(event);
   let params = context.params || {};
@@ -266,11 +266,17 @@ export function getRouterParams(
       // one opaque segment (a `:id` capture can never hold a raw separator).
       // Decoding it here would reintroduce a separator — and `..`-based
       // traversal — that no guard could see.
-      params[key] = decodePreservingSeparators(params[key]);
+      if (typeof params[key] === "string") {
+        params[key] = decodePreservingSeparators(params[key]);
+      }
     }
   }
-  return params;
+  return params as RouterParams<TEvent>;
 }
+
+type RouterParams<TEvent> = TEvent extends { context: { params?: infer P } }
+  ? NonNullable<P>
+  : Record<string, string>;
 
 export function getValidatedRouterParams<TEvent extends HTTPEvent, S extends StandardSchemaV1>(
   event: TEvent,
@@ -370,11 +376,14 @@ export function getValidatedRouterParams(
  *   const param = getRouterParam(event, "key");
  * });
  */
-export function getRouterParam(
-  event: HTTPEvent,
-  name: string,
+export function getRouterParam<
+  TEvent extends HTTPEvent,
+  TName extends keyof RouterParams<TEvent> & string,
+>(
+  event: TEvent,
+  name: TName,
   opts: { decode?: boolean } = {},
-): string | undefined {
+): RouterParams<TEvent>[TName] | undefined {
   const params = getRouterParams(event, opts);
   return params[name];
 }

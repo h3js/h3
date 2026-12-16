@@ -196,10 +196,10 @@ export async function validatedURL(
   return url;
 }
 
-async function validateSource<TSource extends "headers" | "query", T = unknown>(
-  source: TSource,
+export async function validateSource<T>(
+  source: "params" | "headers" | "query",
   data: unknown,
-  fn: StandardSchemaV1<T>,
+  fn: StandardSchemaV1<unknown, T>,
   onError?: OnValidateError,
 ): Promise<T> {
   const result = await fn["~standard"].validate(data);

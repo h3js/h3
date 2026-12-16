@@ -1,11 +1,16 @@
 import type { H3Route, H3RouteMeta, HTTPMethod } from "../types/h3.ts";
-import type { EventHandler, EventHandlerRequest, Middleware } from "../types/handler.ts";
+import type { EventHandlerRequest, Middleware } from "../types/handler.ts";
 import type { H3 } from "../types/h3.ts";
 import type { H3Plugin } from "../plugin.ts";
 import type { StandardSchemaV1 } from "./internal/standard-schema.ts";
-import type { OnValidateError } from "./internal/validate.ts";
 import { addRoute, createRouter, removeRoute as _removeRoute } from "rou3";
-import { defineValidatedHandler, type ValidatedRequest } from "../handler.ts";
+import {
+  defineValidatedHandler,
+  type ValidatedRequest,
+  type ValidatedHandler,
+  type ParamsSchema,
+  type ValidateOptions,
+} from "../handler.ts";
 import { normalizeRoute } from "./internal/path.ts";
 
 /**
@@ -31,6 +36,7 @@ export interface RouteDefinition<
   TRequestBody extends StandardSchemaV1 = StandardSchemaV1,
   TRequestHeaders extends StandardSchemaV1 = StandardSchemaV1,
   TRequestQuery extends StandardSchemaV1 = StandardSchemaV1,
+  TParams extends ParamsSchema | undefined = undefined,
 > {
   /**
    * HTTP method for the route, e.g. 'GET', 'POST', etc.
@@ -45,7 +51,11 @@ export interface RouteDefinition<
   /**
    * Handler function for the route.
    */
-  handler: EventHandler<RouteRequest<TRequestBody, TRequestHeaders, TRequestQuery>>;
+  handler: ValidatedHandler<
+    RouteRequest<TRequestBody, TRequestHeaders, TRequestQuery>,
+    unknown,
+    TParams | undefined
+  >;
 
   /**
    * Optional middleware to run before the handler.
@@ -58,14 +68,9 @@ export interface RouteDefinition<
   meta?: H3RouteMeta;
 
   /**
-   * Validation schemas for the request body, headers and query.
+   * Validation schemas for the route params, headers, query and request body.
    */
-  validate?: {
-    body?: TRequestBody;
-    headers?: TRequestHeaders;
-    query?: TRequestQuery;
-    onError?: OnValidateError;
-  };
+  validate?: ValidateOptions<TRequestBody, TRequestHeaders, TRequestQuery, TParams>;
 }
 
 /**
@@ -93,7 +98,24 @@ export function defineRoute<
   TRequestBody extends StandardSchemaV1 = StandardSchemaV1,
   TRequestHeaders extends StandardSchemaV1 = StandardSchemaV1,
   TRequestQuery extends StandardSchemaV1 = StandardSchemaV1,
->(def: RouteDefinition<TRequestBody, TRequestHeaders, TRequestQuery>): H3Plugin {
+  TParams extends ParamsSchema | undefined = undefined,
+>(
+  def: Omit<RouteDefinition, "handler" | "validate"> & {
+    validate: ValidateOptions<TRequestBody, TRequestHeaders, TRequestQuery, TParams>;
+    handler: ValidatedHandler<
+      RouteRequest<TRequestBody, TRequestHeaders, TRequestQuery>,
+      unknown,
+      TParams
+    >;
+  },
+): H3Plugin;
+export function defineRoute<
+  TRequestBody extends StandardSchemaV1 = StandardSchemaV1,
+  TRequestHeaders extends StandardSchemaV1 = StandardSchemaV1,
+  TRequestQuery extends StandardSchemaV1 = StandardSchemaV1,
+  TParams extends ParamsSchema | undefined = undefined,
+>(def: RouteDefinition<TRequestBody, TRequestHeaders, TRequestQuery, TParams>): H3Plugin;
+export function defineRoute(def: RouteDefinition): H3Plugin {
   const handler = defineValidatedHandler(def);
   return (h3: H3) => {
     h3.on(def.method, def.route, handler);
