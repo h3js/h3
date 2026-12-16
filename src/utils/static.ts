@@ -98,11 +98,14 @@ export interface ServeStaticOptions {
  * literal `%2f`, never a boundary). RFC 3986's reserved set stays encoded, so an
  * `id` can never grow a `?` or `#` that would truncate it in a URL.
  *
- * Two things `serveStatic` cannot enforce for filesystem-backed assets:
+ * Three things `serveStatic` cannot enforce for filesystem-backed assets:
  * **case-insensitive filesystems** (macOS, Windows) need both sides of any
  * allow/deny check case-folded (otherwise `/SECRET.env` slips past a check for
- * `/secret.env`), and **symlinks** need the resolved path re-asserted against
- * the asset root after following links (e.g. `realpath(target)`).
+ * `/secret.env`), Windows **file aliases** (NTFS streams like
+ * `/secret.env::$DATA`, 8.3 short names like `/SECRET~1.ENV`) open the same
+ * file under another name, so a check has to compare the resolved path, not
+ * the request spelling, and **symlinks** need the resolved path re-asserted
+ * against the asset root after following links (e.g. `realpath(target)`).
  */
 export async function serveStatic(
   event: H3Event,
