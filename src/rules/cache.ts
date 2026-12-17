@@ -15,6 +15,12 @@ import type {
   StorageOption,
 } from "ocache";
 import { createCacheRuleHandler } from "./handlers/cache.ts";
+import {
+  createIsolatedEvent,
+  isRouteContextKey,
+  lookupEvent,
+  snapshotContext,
+} from "./internal/context.ts";
 import type { CacheRuleOptions, RuleHandler } from "./types.ts";
 
 /**
@@ -252,6 +258,48 @@ function variableHeaderNames(opts: CacheRuleOptions, allowCredentials: boolean):
   );
 }
 
+/**
+ * `allowContext`: dispatch the handler with an isolated event (see
+ * {@link createIsolatedEvent}) and add the kept context values to the key.
+ *
+ * ocache's `getKey` replaces its generated key instead of extending it, so the
+ * generated key is read from a twin handler with the same options, never
+ * dispatched. Its `resolveKeys` is the key ocache would use, whatever request
+ * data that covers, so the kept values are only ever added to it.
+ *
+ * The values are captured when the key is computed and handed to the handler
+ * from there: a coalesced request or `swr` refresh resolves under the key of
+ * the request that started it, and must see that request's values, even if
+ * its context changes after the key was taken.
+ */
+function withContextIsolation(
+  handler: EventHandler,
+  allowContext: readonly string[],
+  opts: CachedEventHandlerOptions<H3Event>,
+): { handler: EventHandler; getKey: (event: H3Event) => Promise<string> } {
+  const keys = [...new Set(allowContext)].filter((key) => key && !isRouteContextKey(key));
+  const keyed = ocacheDefineCachedHandler(handler, opts);
+  const snapshots = new WeakMap<H3Event, string>();
+  return {
+    getKey: async (event) => {
+      const snapshot = snapshotContext(event.context, keys);
+      snapshots.set(event, snapshot);
+      // Sorted: `resolveKeys` lists the request's own method first, and ocache
+      // already prefixes the method to the key this returns.
+      return `${(await keyed.resolveKeys(event)).sort().join(",")}|${snapshot}`;
+    },
+    // A request ocache serves live without computing a key (`shouldBypassCache`)
+    // takes its snapshot here.
+    handler: (event) =>
+      handler(
+        createIsolatedEvent(
+          event,
+          lookupEvent(snapshots, event) ?? snapshotContext(event.context, keys),
+        ),
+      ),
+  };
+}
+
 // Default memory stores for `id`-scoped handlers. An explicit `id` declares two
 // handler instances to be the same app — their cache keys already match, so the
 // store has to match too for them to actually share entries, the way the
@@ -290,25 +338,34 @@ export function createOcacheRuleHandler(opts?: OcacheRuleHandlerOptions): RuleHa
         // `varies` keys credentials but does not authorize forwarding them.
         (name) => !strip.includes(name),
       );
-      const ocacheHandler = ocacheDefineCachedHandler(
-        cachedOpts.headersOnly ? handler : withRequestHeaderFilter(handler, strip, restore),
-        {
-          toResponse: async (value, event) => {
-            const res = moveVolatileHeaders(await toResponse(value, event), event);
-            const cacheControl = res.headers.get("cache-control");
-            if (cacheControl) {
-              servedCacheControl.set(event, cacheControl);
-            }
-            return res;
-          },
-          handleCacheHeaders: (event, conditions) =>
-            withPreservedCacheControl(event, conditions, cachedOpts.sendCacheControl !== false),
-          storage,
-          ...cachedOpts,
-          ...(allowCredentials && {
-            varies: [...(cachedOpts.varies ?? []), ...CREDENTIAL_HEADERS],
-          }),
+      const { allowContext, ...rest } = cachedOpts;
+      const ocacheOpts: CachedEventHandlerOptions<H3Event> = {
+        toResponse: async (value, event) => {
+          const res = moveVolatileHeaders(await toResponse(value, event), event);
+          const cacheControl = res.headers.get("cache-control");
+          if (cacheControl) {
+            servedCacheControl.set(event, cacheControl);
+          }
+          return res;
         },
+        handleCacheHeaders: (event, conditions) =>
+          withPreservedCacheControl(event, conditions, cachedOpts.sendCacheControl !== false),
+        storage,
+        ...rest,
+        ...(allowCredentials && {
+          varies: [...(cachedOpts.varies ?? []), ...CREDENTIAL_HEADERS],
+        }),
+      };
+      // `headersOnly` runs the handler on every request and stores nothing.
+      const isolation =
+        allowContext && !cachedOpts.headersOnly
+          ? withContextIsolation(handler, allowContext, ocacheOpts)
+          : undefined;
+      const ocacheHandler = ocacheDefineCachedHandler(
+        cachedOpts.headersOnly
+          ? handler
+          : withRequestHeaderFilter(isolation?.handler ?? handler, strip, restore),
+        isolation ? { ...ocacheOpts, getKey: isolation.getKey } : ocacheOpts,
       );
       const isolatedHandler = withCacheIsolation(ocacheHandler);
       return defineHandler(async (event) => {

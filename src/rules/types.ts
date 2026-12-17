@@ -69,6 +69,21 @@ export interface CacheRuleOptions {
    */
   allowCookies?: string[] | readonly string[];
   /**
+   * Isolate the handler from per-request state that the cache key does not
+   * cover, keeping only the listed `event.context` keys. Off when unset; `[]`
+   * keeps no key of your own.
+   *
+   * The handler then gets its own view of the event: a fresh `event.context`
+   * (also `event.req.context`) with h3's `params`, `middlewareParams`,
+   * `matchedRoute` and `routeRules` plus a copy of each listed key, and no
+   * `event.runtime` (nor `event.req.runtime`, `event.node` or `event.req.ip`).
+   * The listed values vary the cache key and must be plain JSON data; any other
+   * value fails the request with a `500`. Has no effect with `headersOnly`.
+   *
+   * Custom cache implementations must enforce this behavior themselves.
+   */
+  allowContext?: string[] | readonly string[];
+  /**
    * Forward authorization headers and vary the cache per credential. Disabled
    * by default; enabling it can greatly increase cache cardinality.
    *

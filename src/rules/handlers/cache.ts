@@ -2,6 +2,7 @@ import { HTTPResponse } from "../../response.ts";
 import type { H3Event } from "../../event.ts";
 import type { EventHandler } from "../../types/handler.ts";
 import type { CacheRuleOptions, RuleHandler } from "../types.ts";
+import { lookupEvent } from "../internal/context.ts";
 
 /** Wrap an event handler with an injected cache implementation. */
 export type DefineCachedHandler = (handler: EventHandler, opts: CacheRuleOptions) => EventHandler;
@@ -126,7 +127,9 @@ export function createCacheRuleHandler(opts: CacheRuleHandlerOptions): RuleHandl
           });
           entry.byRoute.set(key, cachedHandler);
         }
-        let active = dispatching?.get(event);
+        // Looked up through views: an isolated handler (`allowContext`) gets
+        // an `Object.create(event)` of the event this rule dispatched.
+        let active = dispatching && lookupEvent(dispatching, event);
         if (active?.has(handler)) {
           // Inside this handler's own cached dispatch: it is the cache boundary,
           // so continue to the route handler instead of dispatching again.

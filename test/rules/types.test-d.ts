@@ -37,10 +37,11 @@ routeRules({}, { baseURL: "/app", preMerge: true, memoize: true });
 expectTypeOf<Required<CacheRuleOptions>>().toMatchTypeOf<CachedEventHandlerOptions>();
 // ...and its key set must not drift outside ocache's option names — except for
 // `allowAuthorization`, an h3-rules-level credential switch ocache has no
-// counterpart for (it forwards `Authorization` untouched and never keys on it).
-expectTypeOf<Exclude<keyof CacheRuleOptions, "allowAuthorization">>().toMatchTypeOf<
-  keyof CachedEventHandlerOptions
->();
+// counterpart for (it forwards `Authorization` untouched and never keys on it),
+// and `allowContext`, which the `h3/rules/cache` glue implements around ocache.
+expectTypeOf<
+  Exclude<keyof CacheRuleOptions, "allowAuthorization" | "allowContext">
+>().toMatchTypeOf<keyof CachedEventHandlerOptions>();
 
 // --- `RouteRuleConfig` is a closed interface: typos are compile errors ---
 
