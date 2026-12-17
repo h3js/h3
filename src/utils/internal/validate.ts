@@ -1,7 +1,13 @@
 import { type ErrorDetails, HTTPError } from "../../error.ts";
 
 import type { ServerRequest } from "srvx";
-import type { StandardSchemaV1, FailureResult, InferOutput, Issue } from "./standard-schema.ts";
+import type {
+  StandardSchemaV1,
+  FailureResult,
+  InferOutput,
+  Issue,
+  Result,
+} from "./standard-schema.ts";
 import { EmptyObject } from "./obj.ts";
 
 export type ValidateResult<T> = T | true | false | void;
@@ -43,7 +49,8 @@ export async function validateData<T>(
   options?: { onError?: OnValidateError },
 ): Promise<T> {
   if ("~standard" in fn) {
-    const result = await fn["~standard"].validate(data);
+    const output = normalizeResult(fn["~standard"].validate(data));
+    const result = output instanceof Promise ? await output : output;
     if (result.issues) {
       throw createValidationError(
         options?.onError?.(result) || {
@@ -56,7 +63,8 @@ export async function validateData<T>(
   }
 
   try {
-    const res = await fn(data);
+    const output = normalizeResult(fn(data));
+    const res = output instanceof Promise ? await output : output;
     if (res === false) {
       throw createValidationError(
         options?.onError?.({
@@ -73,43 +81,27 @@ export async function validateData<T>(
   }
 }
 
+export function validateHeaders(
+  req: ServerRequest,
+  schema: StandardSchemaV1,
+  onError?: OnValidateError,
+): void | Promise<void> {
+  return validateSource("headers", Object.fromEntries(req.headers), schema, onError, (headers) => {
+    for (const [key, value] of Object.entries(headers)) {
+      req.headers.set(key, value);
+    }
+  });
+}
+
 // prettier-ignore
 const reqBodyKeys = /* @__PURE__ */ new Set(["body", "text", "formData", "arrayBuffer"]);
 
-export async function validatedRequest<
-  TRequestBody extends StandardSchemaV1,
-  TRequestHeaders extends StandardSchemaV1,
->(
+export function validatedRequest(
   req: ServerRequest,
-  validate: {
-    body?: TRequestBody;
-    headers?: TRequestHeaders;
-    onError?: OnValidateError;
-  },
-): Promise<ServerRequest> {
-  // Validate Headers
-  if (validate.headers) {
-    const validatedheaders = await validateSource(
-      "headers",
-      Object.fromEntries(req.headers.entries()),
-      validate.headers as StandardSchemaV1<Record<string, string>>,
-      validate.onError,
-    );
-    for (const [key, value] of Object.entries(validatedheaders)) {
-      req.headers.set(key, value);
-    }
-  }
-
-  if (!validate.body) {
-    return req;
-  }
-
-  // Create proxy for lazy body validation
+  validate: { body?: StandardSchemaV1; onError?: OnValidateError },
+): ServerRequest {
   return new Proxy(req, {
     get(_target, prop: keyof ServerRequest) {
-      // This proxy is only created when `validate.body` is set (the function
-      // returns the unwrapped request above otherwise), so the body checks
-      // always apply here — no inner `if (validate.body)` guard is needed.
       if (prop === "json") {
         return function _validatedJson() {
           return req
@@ -150,17 +142,11 @@ export async function validatedRequest<
   });
 }
 
-export async function validatedURL(
+export function validateQuery(
   url: URL,
-  validate: {
-    query?: StandardSchemaV1;
-    onError?: OnValidateError;
-  },
-): Promise<URL> {
-  if (!validate.query) {
-    return url;
-  }
-
+  schema: StandardSchemaV1,
+  onError?: OnValidateError,
+): void | Promise<void> {
   // `Object.fromEntries(url.searchParams)` keeps only the last value for repeated keys.
   // Collect them as arrays (same shape as `getQuery`) to feed validators the full query.
   const query: Record<string, string | string[]> = new EmptyObject();
@@ -175,43 +161,51 @@ export async function validatedURL(
     }
   }
 
-  const validatedQuery = await validateSource(
-    "query",
-    query,
-    validate.query as StandardSchemaV1<Record<string, string | string[]>>,
-    validate.onError,
-  );
-
-  for (const [key, value] of Object.entries(validatedQuery)) {
-    if (Array.isArray(value)) {
-      url.searchParams.delete(key);
-      for (const item of value) {
-        url.searchParams.append(key, String(item));
+  return validateSource("query", query, schema, onError, (validatedQuery) => {
+    for (const [key, value] of Object.entries(validatedQuery)) {
+      if (Array.isArray(value)) {
+        url.searchParams.delete(key);
+        for (const item of value) {
+          url.searchParams.append(key, String(item));
+        }
+      } else {
+        url.searchParams.set(key, String(value));
       }
-    } else {
-      url.searchParams.set(key, String(value));
     }
-  }
-
-  return url;
+  });
 }
 
-async function validateSource<TSource extends "headers" | "query", T = unknown>(
-  source: TSource,
-  data: unknown,
-  fn: StandardSchemaV1<T>,
-  onError?: OnValidateError,
-): Promise<T> {
-  const result = await fn["~standard"].validate(data);
-  if (result.issues) {
-    throw createValidationError(
-      onError?.({ _source: source, ...result }) || {
-        message: VALIDATION_FAILED,
-        issues: result.issues,
-      },
-    );
-  }
-  return result.value;
+function validateSource<T>(
+  source: "headers" | "query",
+  data: T,
+  schema: StandardSchemaV1,
+  onError: OnValidateError | undefined,
+  apply: (value: T) => void,
+): void | Promise<void> {
+  const finish = (result: Result<unknown>) => {
+    if (result.issues) {
+      throw createValidationError(
+        onError?.({ _source: source, ...result }) || {
+          message: VALIDATION_FAILED,
+          issues: result.issues,
+        },
+      );
+    }
+    const value = normalizeResult(result.value as T | Promise<T>);
+    return value instanceof Promise ? value.then(apply) : apply(value);
+  };
+
+  const result = normalizeResult(schema["~standard"].validate(data));
+  return result instanceof Promise ? result.then(finish) : finish(result);
+}
+
+// Normalize foreign promises and thenables without reading a `then` getter twice.
+function normalizeResult<T>(value: T | Promise<T>): T | Promise<T> {
+  if (value instanceof Promise) return value;
+  const then = (value as PromiseLike<T>)?.then;
+  if (typeof then !== "function") return value;
+  // oxlint-disable-next-line unicorn/no-thenable -- let Promise.resolve schedule the captured method
+  return Promise.resolve({ then: then.bind(value) });
 }
 
 function createValidationError(cause: Error | HTTPError | ErrorDetails | FailureResult) {
