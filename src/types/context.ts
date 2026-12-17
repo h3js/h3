@@ -36,3 +36,12 @@ export interface H3EventContext extends ServerRequestContext {
   /* Server-Timing entries collected via setServerTiming / withServerTiming */
   timing?: Array<{ name: string } & Record<string, unknown>>;
 }
+
+/**
+ * Narrow the context for one event without changing the context of other handlers.
+ * Built-in fields and `declare module` augmentations remain available.
+ *
+ * @example
+ * type AuthContext = TypedH3EventContext<{ user: { id: string } }>;
+ */
+export type TypedH3EventContext<TContext extends object = {}> = H3EventContext & TContext;

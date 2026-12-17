@@ -1,5 +1,5 @@
 import type { ServerRequest, ServerRuntimeContext } from "srvx";
-import type { H3EventContext } from "./types/context.ts";
+import type { H3EventContext, TypedH3EventContext } from "./types/context.ts";
 
 import { EmptyObject } from "./utils/internal/obj.ts";
 import {
@@ -38,8 +38,13 @@ export interface HTTPEvent<TRequest extends EventHandlerRequest = EventHandlerRe
 // Internal symbol-keyed state, typed through declaration merging since
 // `isolatedDeclarations` rejects computed keys on a class (not on an interface).
 // Every member is optional, so merging cannot hide an uninitialized property.
-// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging, no-unused-vars -- type params must match the class
-export interface H3Event<TRequest extends EventHandlerRequest = EventHandlerRequest> {
+/* eslint-disable no-unused-vars -- type params must match the class */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- see class below
+export interface H3Event<
+  TRequest extends EventHandlerRequest = EventHandlerRequest,
+  TContext extends object = {},
+> {
+  /* eslint-enable no-unused-vars */
   /** @internal Prepared response, created on first `event.res` access. */
   [kEventRes]?: H3EventResponse;
   /** @internal Set when the request pathname has malformed percent-encoding. */
@@ -57,6 +62,7 @@ export interface H3Event<TRequest extends EventHandlerRequest = EventHandlerRequ
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- see interface above
 export class H3Event<
   TRequest extends EventHandlerRequest = EventHandlerRequest,
+  TContext extends object = {},
 > implements HTTPEvent<TRequest> {
   /**
    * Access to the H3 application instance.
@@ -102,19 +108,28 @@ export class H3Event<
   /**
    * Event context.
    */
-  readonly context: H3EventContext;
+  readonly context: TypedH3EventContext<TContext>;
 
   /**
    * @internal
    */
   static __is_event__ = true;
 
+  // Preserve the default context unless callers opt in. A narrower view needs a matching value.
+  constructor(
+    req: ServerRequest,
+    ...args: (TContext extends unknown ? keyof TContext : never) extends never
+      ? [context?: H3EventContext, app?: H3Core]
+      : [context: TypedH3EventContext<NoInfer<TContext>>, app?: H3Core]
+  );
   constructor(req: ServerRequest, context?: H3EventContext, app?: H3Core) {
     // Keep `event.context` and `req.context` as the same reference so utilities
     // reading `event.req.context` (e.g. getRequestIP) observe writes to
     // `event.context`. Without the write-back, an explicit `context` or an
     // unset `req.context` leaves the two objects diverged.
-    this.context = req.context = context || req.context || new EmptyObject();
+    this.context = req.context = (context ||
+      req.context ||
+      new EmptyObject()) as TypedH3EventContext<TContext>;
     this.req = req;
     this.app = app;
     // Parsed URL can be provided by srvx (node) and other runtimes
