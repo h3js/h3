@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { requestWithURL, requestWithBaseURL, toRequest } from "../../src/utils/request.ts";
-import { getRequestHost, getRequestProtocol } from "../../src/index.ts";
+import { getRequestHost, getRequestProtocol, getRequestURL } from "../../src/index.ts";
 import type { ServerRequest } from "srvx";
 
 // Minimal fake HTTPEvent for unit-testing getRequestProtocol without a live server
@@ -293,5 +293,35 @@ describe("getRequestHost", () => {
     } finally {
       URL.parse = urlParse;
     }
+  });
+});
+
+describe("getRequestURL", () => {
+  it("updates port when x-forwarded-host is an expanded IPv6 form of the current host", () => {
+    const event = makeEvent(
+      { "x-forwarded-host": "[0:0:0:0:0:0:0:1]:8080" },
+      "http://[::1]:3000/test",
+    );
+    expect(getRequestURL(event, { xForwardedHost: true }).href).toBe("http://[::1]:8080/test");
+  });
+
+  it("clears port when x-forwarded-host is an expanded IPv6 form of the current host without a port", () => {
+    const event = makeEvent({ "x-forwarded-host": "[0:0:0:0:0:0:0:1]" }, "http://[::1]:3000/test");
+    expect(getRequestURL(event, { xForwardedHost: true }).href).toBe("http://[::1]/test");
+  });
+
+  it("updates port when x-forwarded-host is an IDN form of the current punycode host", () => {
+    const event = makeEvent(
+      { "x-forwarded-host": "bücher.example:8080" },
+      "http://xn--bcher-kva.example:3000/test",
+    );
+    expect(getRequestURL(event, { xForwardedHost: true }).href).toBe(
+      "http://xn--bcher-kva.example:8080/test",
+    );
+  });
+
+  it("keeps the original authority when x-forwarded-host is malformed", () => {
+    const event = makeEvent({ "x-forwarded-host": "bad host:8080" }, "http://[::1]:3000/test");
+    expect(getRequestURL(event, { xForwardedHost: true }).href).toBe("http://[::1]:3000/test");
   });
 });

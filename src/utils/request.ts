@@ -627,7 +627,13 @@ function applyForwardedHost(url: URL, host: string): void {
   const prevHostname = url.hostname;
   url.hostname = hostname;
   if (url.hostname === prevHostname && hostname.toLowerCase() !== prevHostname) {
-    return; // the setter was a no-op: keep the real authority
+    // Re-test against a distinct sentinel host: valid non-canonical forms (such as
+    // expanded IPv6 literals or IDN labels) normalize to `prevHostname` too.
+    const probe = new URL(prevHostname === "a.invalid" ? "http://b.invalid" : "http://a.invalid");
+    probe.hostname = hostname;
+    if (probe.hostname !== prevHostname) {
+      return; // the setter was a no-op: keep the real authority
+    }
   }
   const port = hasPort ? host.slice(sep + 1) : "";
   url.port = /^\d{1,5}$/.test(port) && +port < 65_536 ? port : "";
