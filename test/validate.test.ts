@@ -75,6 +75,25 @@ describeMatrix("validate", (t, { it, describe, expect }) => {
     });
 
     describe("custom validator", () => {
+      for (const [kind, validate] of [
+        ["sync", () => null],
+        ["async", async () => null],
+      ] as const) {
+        it(`preserves a null result from a ${kind} validator`, async () => {
+          t.app.post("/clear-value", async (event) => ({
+            value: await readValidatedBody(event, validate),
+          }));
+
+          const res = await t.fetch("/clear-value", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ field: "value" }),
+          });
+
+          expect(await res.json()).toEqual({ value: null });
+        });
+      }
+
       it("Valid JSON", async () => {
         const res = await t.fetch("/custom", {
           method: "POST",

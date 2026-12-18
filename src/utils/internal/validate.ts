@@ -72,10 +72,10 @@ export async function validateData<T>(
         }) || { message: VALIDATION_FAILED },
       );
     }
-    if (res === true) {
+    if (res === true || res === undefined) {
       return data as T;
     }
-    return res ?? (data as T);
+    return res;
   } catch (error) {
     throw createValidationError(error as Error);
   }
