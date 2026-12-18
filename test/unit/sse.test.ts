@@ -121,6 +121,19 @@ describe("sse (unit)", () => {
   });
 
   describe("EventStream", () => {
+    it("handles a rejected thenable returned by onClosed", async () => {
+      const stream = new EventStream(mockEvent("/"));
+      const then = vi.fn((_resolve: unknown, reject: (reason: Error) => void) => {
+        reject(new Error("cleanup failed"));
+      });
+      // oxlint-disable-next-line unicorn/no-thenable
+      stream.onClosed(() => ({ then }));
+
+      await stream.close();
+
+      await vi.waitFor(() => expect(then).toHaveBeenCalledOnce());
+    });
+
     it("onClosed does not cause unhandled rejection when callback throws", async () => {
       const event = mockEvent("/");
       const stream = new EventStream(event);

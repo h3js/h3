@@ -278,10 +278,7 @@ export class EventStream extends HTTPResponse {
 // callback escape (the documented `onClosed` example is async).
 function _invokeCloseCallback(cb: () => any): void {
   try {
-    const res = cb();
-    if (res instanceof Promise) {
-      res.catch(_noop);
-    }
+    Promise.resolve(cb()).catch(_noop);
   } catch {
     // Ignore
   }
