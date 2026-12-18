@@ -254,7 +254,7 @@ importers:
         version: 'link:'
       h3-nightly:
         specifier: latest
-        version: 2.0.0-20261211-104956-d2c0164(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2)
+        version: 2.0.0-20261218-231110-3d0a43c(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.3)
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -274,8 +274,8 @@ importers:
         specifier: ^0.4.45
         version: 0.4.45(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(typescript@7.0.2)
       ocache:
-        specifier: ^0.3.2
-        version: 0.3.2
+        specifier: ^0.3.3
+        version: 0.3.3
       oxc-parser:
         specifier: ^0.162.0
         version: 0.162.0
@@ -311,13 +311,13 @@ importers:
     dependencies:
       h3:
         specifier: latest
-        version: 2.1.0(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2)
+        version: 2.1.1(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.3)
 
   playground:
     dependencies:
       h3:
         specifier: ^2.0.8
-        version: 2.0.8(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2)
+        version: 2.0.8(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.3)
 
 packages:
 
@@ -1765,8 +1765,8 @@ packages:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
     engines: {node: '>= 0.4'}
 
-  h3-nightly@2.0.0-20261211-104956-d2c0164:
-    resolution: {integrity: sha512-uJqwxj0GoPRuWqd1iUrx8x9o+vXTpVHL1KrvHRKXN7gxLojPSr/dOD5dxcT5w7ZpVUW+UTFzYHfoRmWq1Js+2w==}
+  h3-nightly@2.0.0-20261218-231110-3d0a43c:
+    resolution: {integrity: sha512-UR134cLZIqCw2cysg/lduO9pbvZTX03A0q+gmH3CfYpBpOHLgqWH/cVDmvARU1EjgWW1mrpU4qjxclxvzsw0cw==}
     engines: {node: '>=20.19.0'}
     hasBin: true
     peerDependencies:
@@ -1791,8 +1791,8 @@ packages:
       ocache:
         optional: true
 
-  h3@2.1.0:
-    resolution: {integrity: sha512-wyJkpg7aRVmuGetgeHUGzhY69EcF1uyhj8PnOrputSrIdWEiwKL5eGz7ZwaiqhyC0BW/0bQ5bsWGsOZssswbiw==}
+  h3@2.1.1:
+    resolution: {integrity: sha512-yRUnPlR5YTaEjF7QMv1EupeJK8AiWot2VVyIJzMM/7dgdEvWGYCD1bDlTfm0o0tglpagRBlQKmnDliLS+0nFmA==}
     engines: {node: '>=20.19.0'}
     hasBin: true
     peerDependencies:
@@ -2043,8 +2043,8 @@ packages:
     resolution: {integrity: sha512-3+MjpKvxct9kZbRG5IU2nvYIlEkE+sYhREwz2og8Sq9zbNx1NfuEFH9qxbvRRpL1rEZafVTe6tpAZjB3G4KH0A==}
     hasBin: true
 
-  ocache@0.3.2:
-    resolution: {integrity: sha512-wu82jmgyoORtWMBZy6PvyJ8dBhtaOOhCwfRnSKBRbnSLht/RqNUs5WUzOxw5/IikJLMC9e+s1ReReZm4XbrNoQ==}
+  ocache@0.3.3:
+    resolution: {integrity: sha512-FvttiASZtEWuRBKMcue1N1bOPzgBmlZ3Y1ZWgqKg+gEyYuiRQQe4Sf81G86dXCp+wNHFd9iVeWvhZn4iv8McOw==}
 
   ofetch@1.5.1:
     resolution: {integrity: sha512-2W4oUZlVaqAPAil6FUg/difl6YhqhUR7x2eZY4bQCko22UXg3hptq9KLQdqFClV+Wu85UX7hNtdGTngi/1BxcA==}
@@ -3509,29 +3509,29 @@ snapshots:
 
   gopd@1.2.0: {}
 
-  h3-nightly@2.0.0-20261211-104956-d2c0164(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2):
+  h3-nightly@2.0.0-20261218-231110-3d0a43c(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.3):
     dependencies:
       rou3: 1.0.0
       srvx: 1.0.10
     optionalDependencies:
       crossws: 0.4.17(srvx@1.0.10)
-      ocache: 0.3.2
+      ocache: 0.3.3
 
-  h3@2.0.8(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2):
+  h3@2.0.8(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.3):
     dependencies:
       rou3: 1.0.0
       srvx: 1.0.10
     optionalDependencies:
       crossws: 0.4.17(srvx@1.0.10)
-      ocache: 0.3.2
+      ocache: 0.3.3
 
-  h3@2.1.0(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2):
+  h3@2.1.1(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.3):
     dependencies:
       rou3: 1.0.0
       srvx: 1.0.10
     optionalDependencies:
       crossws: 0.4.17(srvx@1.0.10)
-      ocache: 0.3.2
+      ocache: 0.3.3
 
   happy-dom@21.0.4:
     dependencies:
@@ -3741,7 +3741,7 @@ snapshots:
       - typescript
       - vue-tsc
 
-  ocache@0.3.2: {}
+  ocache@0.3.3: {}
 
   ofetch@1.5.1:
     dependencies:
