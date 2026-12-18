@@ -25,7 +25,7 @@ export function formatEventStreamMessage(message: EventStreamMessage): string {
   if (message.event) {
     result += `event: ${_sanitizeSingleLine(message.event)}\n`;
   }
-  if (typeof message.retry === "number" && Number.isInteger(message.retry)) {
+  if (typeof message.retry === "number" && Number.isInteger(message.retry) && message.retry >= 0) {
     result += `retry: ${message.retry}\n`;
   }
   const data = typeof message.data === "string" ? message.data : "";

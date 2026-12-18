@@ -31,6 +31,23 @@ describe("sse (unit)", () => {
     expect(result).toEqual(`: hello world\n\n`);
   });
 
+  it("omits negative and non-integer retry values while keeping zero", () => {
+    expect(formatEventStreamMessage({ data: "hello", retry: -1 })).toBe("data: hello\n\n");
+    expect(formatEventStreamMessage({ data: "hello", retry: -1000 })).toBe("data: hello\n\n");
+    expect(formatEventStreamMessage({ data: "hello", retry: 1.5 })).toBe("data: hello\n\n");
+    expect(formatEventStreamMessage({ data: "hello", retry: Number.NaN })).toBe("data: hello\n\n");
+    expect(formatEventStreamMessage({ data: "hello", retry: 0 })).toBe("retry: 0\ndata: hello\n\n");
+  });
+
+  it("omits negative retry values pushed through EventStream", async () => {
+    const stream = new EventStream(mockEvent("/"));
+    const readable = (await stream.send()) as ReadableStream<Uint8Array>;
+    const read = _readAll(readable);
+    await stream.push({ data: "hello", retry: -500 });
+    await stream.close();
+    expect(await read).toBe("data: hello\n\n");
+  });
+
   it("properly formats sse messages", () => {
     const result = formatEventStreamMessage({ data: "hello world" });
     expect(result).toEqual(`data: hello world\n\n`);
