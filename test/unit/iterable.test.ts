@@ -1,7 +1,29 @@
 import { describe, it, expect } from "vitest";
 import { serializeIterableValue } from "../../src/utils/internal/iterable.ts";
+import { iterable } from "../../src/utils/response.ts";
 
 describe("iterable (unit)", () => {
+  it("closes a generator when serializing a yielded value throws", async () => {
+    let closed = false;
+    function* values() {
+      try {
+        yield "value";
+      } finally {
+        closed = true;
+      }
+    }
+    const error = new Error("serialization failed");
+    const response = await iterable(values(), {
+      serializer() {
+        throw error;
+      },
+    });
+
+    const reader = (response.body as ReadableStream).getReader();
+    await expect(reader.read()).rejects.toBe(error);
+    expect(closed).toBe(true);
+  });
+
   describe("serializeIterableValue", () => {
     const exampleDate: Date = new Date(Date.UTC(2015, 6, 21, 3, 24, 54, 888));
     const encoder = new TextEncoder();
