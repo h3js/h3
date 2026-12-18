@@ -228,6 +228,14 @@ export async function iterable<TValue = unknown, TReturn = unknown>(
   // is the only point where the producer can still influence status and headers.
   let first: IteratorResult<TValue | TReturn> | undefined = await iterator.next();
   let cancelled = false;
+  const closeIterator = () => {
+    if (cancelled) return;
+    cancelled = true;
+    // Keep cleanup errors from replacing the stream error or surfacing after cancellation.
+    try {
+      Promise.resolve(iterator.return?.()).catch(() => {});
+    } catch {}
+  };
   return new HTTPResponse(
     new ReadableStream({
       async pull(controller) {
@@ -240,7 +248,13 @@ export async function iterable<TValue = unknown, TReturn = unknown>(
           if (cancelled) {
             return;
           }
-          const chunk = value === undefined ? undefined : serializer(value);
+          let chunk;
+          try {
+            chunk = value === undefined ? undefined : serializer(value);
+          } catch (error) {
+            closeIterator();
+            throw error;
+          }
           if (chunk !== undefined) {
             controller.enqueue(chunk);
           }
@@ -253,14 +267,7 @@ export async function iterable<TValue = unknown, TReturn = unknown>(
           }
         }
       },
-      cancel() {
-        cancelled = true;
-        // Nobody awaits a cancelled body (e.g. client disconnect), so a failing cleanup
-        // (sync throw or rejected `return()`) must not surface as an unhandled rejection.
-        try {
-          Promise.resolve(iterator.return?.()).catch(() => {});
-        } catch {}
-      },
+      cancel: closeIterator,
     }),
   );
 }
