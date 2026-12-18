@@ -175,7 +175,7 @@ export async function readValidatedBody<
  * });
  *
  * @param event The HTTPEvent passed by the handler.
- * @param validate The function to use for body validation. It will be called passing the read request body. If the result is not false, the parsed body will be returned.
+ * @param validate The function to use for body validation. It will be called passing the read request body. If it returns `true` or `undefined`, the parsed body will be returned. Any other value except `false` (including `null`) is returned as the result.
  * @param options Optional options. If provided, the `onError` function will be called with the validation issues if validation fails.
  * @throws If the validation function returns `false` or throws, a validation error will be thrown.
  * @return {*} The `Object`, `Array`, `String`, `Number`, `Boolean`, or `null` value corresponding to the request JSON body.
