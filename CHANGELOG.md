@@ -2,6 +2,51 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v2.1.2
+
+[compare changes](https://github.com/h3js/h3/compare/v2.1.1...v2.1.2)
+
+### 🔥 Performance
+
+- **cookie:** Cache parsed cookies per event ([#1727](https://github.com/h3js/h3/pull/1727))
+- **validate:** Avoid unnecessary awaits for synchronous validation ([#1732](https://github.com/h3js/h3/pull/1732))
+
+### 🩹 Fixes
+
+- **cache:** Ignore `If-Modified-Since` that is not a valid HTTP-date ([#1726](https://github.com/h3js/h3/pull/1726))
+- Share one staged-header merge ([#1725](https://github.com/h3js/h3/pull/1725))
+- **sse:** Handle thenables returned by onClosed ([#1739](https://github.com/h3js/h3/pull/1739))
+- **response:** Close iterators when serialization fails ([#1738](https://github.com/h3js/h3/pull/1738))
+- **validate:** Preserve null returned by a custom validator ([#1740](https://github.com/h3js/h3/pull/1740))
+- **validate:** Preserve custom validation error details and log unhandled errors once ([#1731](https://github.com/h3js/h3/pull/1731))
+
+### 📖 Documentation
+
+- **request:** Clarify query validation behavior ([#1626](https://github.com/h3js/h3/pull/1626))
+- **rules:** Proxy upstream responsibilities and handler-level auth ([#1734](https://github.com/h3js/h3/pull/1734))
+- Minor updates ([#1737](https://github.com/h3js/h3/pull/1737))
+- **migration:** Fix v2 routing and lazy handler migration examples ([#1729](https://github.com/h3js/h3/pull/1729))
+
+### 🏡 Chore
+
+- Update deps ([d830643](https://github.com/h3js/h3/commit/d830643))
+
+### ✅ Tests
+
+- **cache:** Cover `Server-Timing` on cache hits and misses ([#1621](https://github.com/h3js/h3/pull/1621))
+
+### ❤️ Contributors
+
+- Pooya Parsa ([@pi0](https://github.com/pi0))
+- Rihan Arfan ([@RihanArfan](https://github.com/RihanArfan))
+- Sandro Circi ([@sandros94](https://github.com/sandros94))
+- Akinfenwa Obaseyi ([@obaseyi2](https://github.com/obaseyi2))
+- Hossein Rahimi ([@HoosseinRahimi](https://github.com/HoosseinRahimi))
+- Pi0x <x@pi0.io>
+- Sajid Mahamud ([@sajidmahamud835](https://github.com/sajidmahamud835))
+- Jaime Cabrera ([@jaimecab](https://github.com/jaimecab))
+- Santosh Revant Tanugula ([@santoshtanugula](https://github.com/santoshtanugula))
+
 ## v2.1.1
 
 [compare changes](https://github.com/h3js/h3/compare/v2.1.0...v2.1.1)
