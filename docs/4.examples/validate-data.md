@@ -38,7 +38,7 @@ import * as v from "valibot";
 // Example with Zod
 const contentSchema = z.object({
   topic: z.string().min(1),
-  uuid: z.string().uuid(),
+  uuid: z.uuid(),
 });
 // Example with Valibot
 const contentSchema = v.object({
@@ -62,7 +62,7 @@ If you send a valid request like `/content/posts/123e4567-e89b-12d3-a456-4266141
 You are looking for content with topic "posts" and uuid "123e4567-e89b-12d3-a456-426614174000".
 ```
 
-If you send an invalid request and the validation fails, H3 will throw a `400 Validation Error` error. In the data of the error, you will find the validation errors you can use on your client to display a nice error message to your user.
+If you send an invalid request and the validation fails, H3 will throw a `400 Validation failed` error. In the data of the error, you will find the validation errors you can use on your client to display a nice error message to your user.
 
 ### Validate Query
 
@@ -105,7 +105,7 @@ If you send a valid request like `/?page=2&size=20` to this event handler, you w
 You are on page 2 with 20 items per page.
 ```
 
-If you send an invalid request and the validation fails, H3 will throw a `400 Validation Error` error. In the data of the error, you will find the validation errors you can use on your client to display a nice error message to your user.
+If you send an invalid request and the validation fails, H3 will throw a `400 Validation failed` error. In the data of the error, you will find the validation errors you can use on your client to display a nice error message to your user.
 
 ### Validate Body
 
@@ -149,11 +149,53 @@ You will get a response like this:
 Hello John! You are 42 years old.
 ```
 
-If you send an invalid request and the validation fails, H3 will throw a `400 Validation Error` error. In the data of the error, you will find the validation errors you can use on your client to display a nice error message to your user.
+If you send an invalid request and the validation fails, H3 will throw a `400 Validation failed` error. In the data of the error, you will find the validation errors you can use on your client to display a nice error message to your user.
+
+## Custom Validation Errors
+
+Pass `onError` to a validation utility to customize the error response. H3 calls it with the `issues` a schema reports or with a single `Validation failed` issue when a validation function returns `false`. If a validation function throws, H3 skips `onError`: a thrown `HTTPError` is sent unchanged, and any other error becomes a validation error with the thrown error's message, keeping its `status`, `statusText` and `headers` (`400 Validation failed` by default).
+
+For example, return `422` and tell the client which fields failed:
+
+```ts
+import { readValidatedBody } from "h3";
+import * as v from "valibot";
+
+const userSchema = v.object({
+  name: v.pipe(v.string(), v.minLength(3), v.maxLength(20)),
+  age: v.pipe(v.number(), v.integer(), v.minValue(0)),
+});
+
+app.post("/users", async (event) => {
+  const body = await readValidatedBody(event, userSchema, {
+    onError: ({ issues }) => ({
+      status: 422,
+      message: "Invalid user",
+      data: {
+        fields: issues.map((issue) =>
+          issue.path
+            ?.map((segment) => (typeof segment === "object" ? segment.key : segment))
+            .join("."),
+        ),
+      },
+    }),
+  });
+  return `Hello ${body.name}!`;
+});
+```
+
+If you send `{ "name": "Jo", "age": 42 }`, the response includes `data: { fields: ["name"] }`.
+
+You can return `status`, `statusText`, `message`, `headers`, `data` and `body` from `onError`. H3 puts `data` under the `data` key and adds the properties of `body` to the top level of the response. If you omit `data`, H3 builds it from the message and any `issues` you return. You can also return an `HTTPError` instance. H3 throws it unchanged.
+
+With `defineValidatedHandler` and `defineRoute`, `validate.onError` also receives `_source` (`"body"`, `"headers"` or `"query"`). Standalone validation utilities don't add a source.
+
+> [!WARNING]
+> By default, H3 sends schema issues to the client. They can include input values. Use `onError` to return only the details you want to share. Whatever `onError` returns in `data` and `body` is sent as-is, so pick the fields you need instead of returning `issues` directly.
 
 ## Safe Parsing
 
-By default if a schema is directly provided as e second argument for each validation utility (`getValidatedRouterParams`, `getValidatedQuery`, and `readValidatedBody`) it will throw a `400 Validation Error` error if the validation fails, but in some cases you may want to handle the validation errors yourself. For this you should provide the actual safe validation function as the second argument, depending on the validation library you are using.
+When you pass a schema directly to a validation utility, H3 throws a `400 Validation failed` error by default if the schema reports issues. To handle the result yourself, pass your library's safe parsing function instead.
 
 Going back to the first example with `getValidatedRouterParams`, for Zod it would look like this:
 
@@ -163,7 +205,7 @@ import { z } from "zod/v4";
 
 const contentSchema = z.object({
   topic: z.string().min(1),
-  uuid: z.string().uuid(),
+  uuid: z.uuid(),
 });
 
 app.all("/content/:topic/:uuid", async (event) => {

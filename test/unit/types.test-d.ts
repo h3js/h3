@@ -16,6 +16,8 @@ import {
   readBody,
   readValidatedBody,
   getValidatedQuery,
+  getValidatedRouterParams,
+  getValidatedCookies,
   defineValidatedHandler,
   defineWebSocketHandler,
   defineLazyEventHandler,
@@ -57,6 +59,23 @@ describe("types", () => {
       });
       const response = handler({} as H3Event);
       expectTypeOf(response).toEqualTypeOf<{ foo: string }>();
+    });
+  });
+
+  it("passes issues to onError when a validation function returns false", () => {
+    defineHandler(async (event) => {
+      await readValidatedBody(event, () => false, {
+        onError: ({ issues }) => ({ message: issues[0]?.message }),
+      });
+      await getValidatedQuery(event, () => false, {
+        onError: ({ issues }) => ({ message: issues[0]?.message }),
+      });
+      await getValidatedRouterParams(event, () => false, {
+        onError: ({ issues }) => ({ message: issues[0]?.message }),
+      });
+      await getValidatedCookies(event, () => false, {
+        onError: ({ issues }) => ({ message: issues[0]?.message }),
+      });
     });
   });
 

@@ -141,9 +141,7 @@ export function getValidatedQuery<
 >(
   event: TEvent,
   validate: (data: TInput) => ValidateResult<TOutput> | Promise<ValidateResult<TOutput>>,
-  options?: {
-    onError?: () => ErrorDetails;
-  },
+  options?: { onError?: (result: FailureResult) => ErrorDetails },
 ): Promise<TOutput>;
 /**
  * Get the query param from the request URL validated with validate function.
@@ -289,7 +287,7 @@ export function getValidatedRouterParams<
   validate: (data: TInput) => ValidateResult<TOutput> | Promise<ValidateResult<TOutput>>,
   options?: {
     decode?: boolean;
-    onError?: () => ErrorDetails;
+    onError?: (result: FailureResult) => ErrorDetails;
   },
 ): Promise<TOutput>;
 /**

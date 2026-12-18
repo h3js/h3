@@ -48,7 +48,7 @@ export function getValidatedCookies<TEvent extends HTTPEvent, TOutput>(
   validate: (
     data: Record<string, string | undefined>,
   ) => ValidateResult<TOutput> | Promise<ValidateResult<TOutput>>,
-  options?: { onError?: () => ErrorDetails },
+  options?: { onError?: (result: FailureResult) => ErrorDetails },
 ): Promise<TOutput>;
 export function getValidatedCookies(
   event: HTTPEvent,

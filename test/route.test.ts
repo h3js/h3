@@ -61,7 +61,7 @@ describe("defineRoute", () => {
       method: "POST",
       route: "/users",
       validate: {
-        query: z.object({ id: z.string().uuid() }),
+        query: z.object({ id: z.uuid() }),
       },
       handler: () => "user created",
     });
@@ -80,7 +80,7 @@ describe("defineRoute", () => {
       method: "GET",
       route: "/users",
       validate: {
-        query: z.object({ id: z.string().uuid() }),
+        query: z.object({ id: z.uuid() }),
         onError: (result) => ({ status: 422, message: `Invalid ${result._source}` }),
       },
       handler: () => "ok",

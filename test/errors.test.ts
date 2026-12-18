@@ -196,6 +196,25 @@ describeMatrix("errors", (t, { it, expect, describe }) => {
     });
   });
 
+  it("logs an unhandled error once when onError returns nothing", async () => {
+    const log = vi.mocked(console.error);
+    log.mockReset();
+    const original = Object.assign(new Error("Upstream failure"), { status: 401 });
+    t.app.get("/api/unhandled", () => {
+      throw original;
+    });
+
+    const res = await t.fetch("/api/unhandled");
+
+    expect(res.status).toBe(401);
+    expect(t.errors).toHaveLength(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(t.errors[0]);
+    expect(t.errors[0].unhandled).toBe(true);
+    expect(t.errors[0].cause).toBe(original);
+    t.errors = [];
+  });
+
   it("can access original error", async () => {
     class CustomError extends Error {
       customError = true;

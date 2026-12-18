@@ -206,6 +206,121 @@ describeMatrix("validate", (t, { it, describe, expect }) => {
     });
 
     describe("custom error", () => {
+      it("keeps data and body returned by onError", async () => {
+        t.app.post("/custom-data", (event) =>
+          readValidatedBody(event, zodValidate, {
+            onError: ({ issues }) => ({
+              status: 422,
+              message: "Invalid input",
+              data: { fields: issues.map((issue) => issue.path?.join(".")) },
+              body: { code: "INVALID_INPUT" },
+              headers: { "x-validation": "failed" },
+            }),
+          }),
+        );
+
+        const res = await t.fetch("/custom-data", {
+          method: "POST",
+          body: JSON.stringify({ invalid: true }),
+        });
+
+        expect(res.status).toBe(422);
+        expect(res.headers.get("x-validation")).toBe("failed");
+        const error = await res.json();
+        expect(error).toMatchObject({ message: "Invalid input", code: "INVALID_INPUT" });
+        expect(error.data).toEqual({ fields: ["invalid"] });
+      });
+
+      for (const data of [null, false, 0, ""]) {
+        it(`keeps data: ${JSON.stringify(data)} when a validator returns false`, async () => {
+          t.app.post("/custom-data", (event) =>
+            readValidatedBody(event, () => false, {
+              onError: ({ issues }) => ({ data, body: { reason: issues[0].message } }),
+            }),
+          );
+
+          const res = await t.fetch("/custom-data", { method: "POST", body: "{}" });
+
+          expect(res.status).toBe(400);
+          expect(await res.json()).toMatchObject({ data, reason: "Validation failed" });
+        });
+      }
+
+      it("honors deprecated statusCode and statusMessage returned by onError", async () => {
+        t.app.post("/custom-status", (event) =>
+          readValidatedBody(event, zodValidate, {
+            onError: () => ({ statusCode: 422, statusMessage: "Unprocessable Content" }),
+          }),
+        );
+
+        const res = await t.fetch("/custom-status", {
+          method: "POST",
+          body: JSON.stringify({ invalid: true }),
+        });
+
+        expect(res.status).toBe(422);
+        expect(res.statusText).toBe("Unprocessable Content");
+      });
+
+      it("does not copy data or body from errors thrown by a validator", async () => {
+        t.app.post("/thrown", (event) =>
+          readValidatedBody(event, () => {
+            throw Object.assign(new Error("Invalid"), {
+              data: { internal: true },
+              body: { trace: "internal" },
+            });
+          }),
+        );
+
+        const res = await t.fetch("/thrown", { method: "POST", body: "{}" });
+
+        const error = await res.json();
+        expect(error.data).toEqual({ message: "Validation failed" });
+        expect(error).not.toHaveProperty("trace");
+      });
+
+      it("keeps status, statusText and headers of errors thrown by a validator", async () => {
+        t.app.post("/thrown-status", (event) =>
+          readValidatedBody(event, () => {
+            throw Object.assign(new Error("Conflict"), {
+              status: 409,
+              statusText: "Conflict",
+              headers: { "x-thrown": "1" },
+            });
+          }),
+        );
+
+        const res = await t.fetch("/thrown-status", { method: "POST", body: "{}" });
+
+        expect(res.status).toBe(409);
+        expect(res.statusText).toBe("Conflict");
+        expect(res.headers.get("x-thrown")).toBe("1");
+        expect(await res.json()).toMatchObject({
+          message: "Conflict",
+          data: { message: "Validation failed" },
+        });
+      });
+
+      it("does not copy data, body or statusCode from an Error returned by onError", async () => {
+        t.app.post("/returned-error", (event) =>
+          readValidatedBody(event, () => false, {
+            onError: () =>
+              Object.assign(new Error("Upstream"), {
+                statusCode: 409,
+                data: { upstream: true },
+                body: { trace: "internal" },
+              }),
+          }),
+        );
+
+        const res = await t.fetch("/returned-error", { method: "POST", body: "{}" });
+
+        expect(res.status).toBe(400);
+        const error = await res.json();
+        expect(error.data).toEqual({ message: "Validation failed" });
+        expect(error).not.toHaveProperty("trace");
+      });
+
       it("Custom error message", async () => {
         const res = await t.fetch("/custom-error", {
           method: "POST",
