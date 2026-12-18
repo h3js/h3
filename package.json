@@ -85,7 +85,7 @@
     "memoirist": "^1.2.4",
     "mitata": "^1.0.34",
     "obuild": "^0.4.45",
-    "ocache": "^0.3.2",
+    "ocache": "^0.3.3",
     "oxc-parser": "^0.162.0",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
