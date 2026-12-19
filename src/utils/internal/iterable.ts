@@ -46,7 +46,7 @@ export function coerceIterable<V, R>(
   if (typeof iterable === "function") {
     iterable = iterable();
   }
-  if (Symbol.iterator in iterable) {
+  if (typeof iterable === "string" || Symbol.iterator in iterable) {
     return iterable[Symbol.iterator]();
   }
   if (Symbol.asyncIterator in iterable) {

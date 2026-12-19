@@ -131,6 +131,14 @@ describeMatrix("iterable", (t, { it, expect, describe }) => {
     });
 
     describe("iterable support", () => {
+      it("streams a primitive string as Unicode characters", async () => {
+        const encoder = new TextEncoder();
+        t.app.use(() => iterable("A😀B", { serializer: (value) => encoder.encode(`[${value}]`) }));
+        const response = await t.fetch("/");
+        expect(response.status).toBe(200);
+        expect(await response.text()).toBe("[A][😀][B]");
+      });
+
       const cases: [string, () => unknown][] = [
         ["Array", () => ["the-value"]],
         ["Set", () => new Set(["the-value"])],
