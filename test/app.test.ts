@@ -389,6 +389,142 @@ describe("app", () => {
     expect(res.body).toEqual({ works: 1 });
   });
 
+  it("does not leak response listeners after synchronous next()", async () => {
+    const warnings: Error[] = [];
+    const onWarning = (warning: Error) => {
+      warnings.push(warning);
+    };
+    process.on("warning", onWarning);
+    try {
+      let initialClose = 0;
+      let initialError = 0;
+      let finalClose = -1;
+      let finalError = -1;
+
+      for (let i = 0; i < 15; i++) {
+        app.use(
+          fromNodeMiddleware((_req, res, next) => {
+            if (i === 0) {
+              initialClose = res.listenerCount("close");
+              initialError = res.listenerCount("error");
+            }
+            next();
+          }),
+        );
+      }
+      app.use(
+        fromNodeMiddleware((_req, res) => {
+          finalClose = res.listenerCount("close");
+          finalError = res.listenerCount("error");
+          res.end("ok");
+        }),
+      );
+
+      const res = await request.post("/");
+      expect(res.status).toBe(200);
+      expect(res.text).toBe("ok");
+      expect(finalClose).toBe(initialClose);
+      expect(finalError).toBe(initialError);
+      expect(
+        warnings.filter((w) => w.name === "MaxListenersExceededWarning"),
+      ).toHaveLength(0);
+    } finally {
+      process.off("warning", onWarning);
+    }
+  });
+
+  it("does not attach response listeners after synchronous next(error)", async () => {
+    let initialClose = 0;
+    let initialError = 0;
+    let errorClose = -1;
+    let errorError = -1;
+
+    const errApp = createApp({
+      onError: (_error, event) => {
+        errorClose = event.node.res.listenerCount("close");
+        errorError = event.node.res.listenerCount("error");
+      },
+    });
+    errApp.use(
+      fromNodeMiddleware((_req, res, next) => {
+        initialClose = res.listenerCount("close");
+        initialError = res.listenerCount("error");
+        next(createError({ statusCode: 418, statusMessage: "Teapot" }));
+      }),
+    );
+
+    const res = await supertest(toNodeListener(errApp)).get("/");
+    expect(res.status).toBe(418);
+    expect(errorClose).toBe(initialClose);
+    expect(errorError).toBe(initialError);
+  });
+
+  it("cleans up response listeners after asynchronous next()", async () => {
+    let initialClose = 0;
+    let initialError = 0;
+    let finalClose = -1;
+    let finalError = -1;
+
+    app.use(
+      fromNodeMiddleware((_req, res, next) => {
+        initialClose = res.listenerCount("close");
+        initialError = res.listenerCount("error");
+        setTimeout(() => next(), 5);
+      }),
+    );
+    app.use(
+      fromNodeMiddleware((_req, res) => {
+        finalClose = res.listenerCount("close");
+        finalError = res.listenerCount("error");
+        res.end("async-ok");
+      }),
+    );
+
+    const res = await request.get("/");
+    expect(res.status).toBe(200);
+    expect(res.text).toBe("async-ok");
+    expect(finalClose).toBe(initialClose);
+    expect(finalError).toBe(initialError);
+  });
+
+  it("resolves middleware returning a value or promise without leaking listeners", async () => {
+    let initialClose = 0;
+    let initialError = 0;
+    let finalClose = -1;
+    let finalError = -1;
+
+    app.use(
+      "/value",
+      fromNodeMiddleware((_req, res, _next) => {
+        initialClose = res.listenerCount("close");
+        initialError = res.listenerCount("error");
+        return "value-ok";
+      }),
+    );
+    app.use(
+      "/promise",
+      fromNodeMiddleware((_req, res, _next) => {
+        initialClose = res.listenerCount("close");
+        initialError = res.listenerCount("error");
+        return Promise.resolve().then(() => {
+          finalClose = res.listenerCount("close");
+          finalError = res.listenerCount("error");
+          return "promise-ok";
+        });
+      }),
+    );
+
+    const valueRes = await request.get("/value");
+    expect(valueRes.status).toBe(200);
+    expect(valueRes.text).toBe("value-ok");
+
+    const promiseRes = await request.get("/promise");
+    expect(promiseRes.status).toBe(200);
+    expect(promiseRes.text).toBe("promise-ok");
+    expect(finalClose).toBe(initialClose);
+    expect(finalError).toBe(initialError);
+  });
+
   it("calls onRequest and onResponse", async () => {
     app.use(eventHandler(() => Promise.resolve("Hello World!")));
     await request.get("/foo");
