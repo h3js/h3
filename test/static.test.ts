@@ -486,6 +486,7 @@ describeMatrix("serve static with fallthrough", (t, { it, expect }) => {
       ),
       indexNames: ["/index.html"],
       encodings: { gzip: ".gz", br: ".br" },
+      headers: { "x-static": "1" },
       fallthrough: true,
     } satisfies ServeStaticOptions;
 
@@ -592,6 +593,20 @@ describeMatrix("serve static with fallthrough", (t, { it, expect }) => {
     });
     expect(await res.json()).toEqual({ fallthroughTest: "passing" });
     expect(res.headers.get("vary")).toBeNull();
+  });
+
+  it("Does not leak custom headers to the next handler", async () => {
+    const served = await t.fetch("/test.png");
+    expect(served.headers.get("x-static")).toBe("1");
+
+    for (const [path, method] of [
+      ["/fallthrough/test.png", "GET"],
+      ["/test.png", "POST"],
+    ] as const) {
+      const res = await t.fetch(path, { method });
+      expect(await res.json()).toEqual({ fallthroughTest: "passing" });
+      expect(res.headers.get("x-static")).toBeNull();
+    }
   });
 });
 
