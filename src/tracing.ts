@@ -186,3 +186,29 @@ export function wrapHandlerWithTracing(handler: EventHandler): EventHandler {
   wrapped.__traced__ = true;
   return wrapped;
 }
+
+/**
+ * Wraps a single middleware with tracing (`type: "middleware"`).
+ *
+ * Call it once at init or build time, for middleware that runs outside `app["~middleware"]`
+ * (e.g. dispatched by a framework's own router), so it still emits `h3.request` traces.
+ * Already traced middleware are returned as is.
+ */
+export function wrapMiddlewareWithTracing(middleware: Middleware): Middleware {
+  const { tracingChannel } = globalThis.process?.getBuiltinModule?.("diagnostics_channel") ?? {};
+  if (!tracingChannel) {
+    return middleware;
+  }
+  if ((middleware as MaybeTracedMiddleware).__traced__) {
+    return middleware;
+  }
+  const channel = tracingChannel("h3.request");
+  const wrapped: MaybeTracedMiddleware = (...args) => {
+    return channel.tracePromise(async () => middleware(...args), {
+      event: args[0],
+      type: "middleware",
+    } satisfies TracingRequestEvent);
+  };
+  wrapped.__traced__ = true;
+  return wrapped;
+}
