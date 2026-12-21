@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { mockEvent, setServerTiming, withServerTiming } from "../../src/index.ts";
 
 describe("server-timing (unit)", () => {
@@ -62,6 +62,14 @@ describe("server-timing (unit)", () => {
     expect(result).toBe(42);
     const header = event.res.headers.get("server-timing");
     expect(header).toMatch(/^work;dur=\d/);
+  });
+
+  it("rejects an invalid timing name before running the measured function", async () => {
+    const event = mockEvent("/");
+    const work = vi.fn();
+
+    await expect(withServerTiming(event, "invalid name", work)).rejects.toThrow(TypeError);
+    expect(work).not.toHaveBeenCalled();
   });
 
   it("withServerTiming works with sync functions", async () => {

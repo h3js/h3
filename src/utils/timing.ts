@@ -22,9 +22,7 @@ export function setServerTiming(
   name: string,
   opts?: { dur?: number; desc?: string },
 ): void {
-  if (!_isValidToken(name)) {
-    throw new TypeError(`Invalid Server-Timing metric name: ${name}`);
-  }
+  _assertMetricName(name);
   if (opts?.dur !== undefined && (!Number.isFinite(opts.dur) || opts.dur < 0)) {
     throw new TypeError(`Invalid Server-Timing duration: ${opts.dur}`);
   }
@@ -61,6 +59,7 @@ export async function withServerTiming<T>(
   name: string,
   fn: () => T | Promise<T>,
 ): Promise<T> {
+  _assertMetricName(name);
   const start = performance.now();
   try {
     return await fn();
@@ -72,8 +71,10 @@ export async function withServerTiming<T>(
 // RFC 7230 token: !#$%&'*+-.^_`|~ DIGIT ALPHA
 const _tokenRE = /^[\w!#$%&'*+.^`|~-]+$/;
 
-function _isValidToken(value: string): boolean {
-  return _tokenRE.test(value);
+function _assertMetricName(name: string): void {
+  if (!_tokenRE.test(name)) {
+    throw new TypeError(`Invalid Server-Timing metric name: ${name}`);
+  }
 }
 
 function _escapeDesc(value: string): string {
