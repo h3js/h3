@@ -332,8 +332,9 @@ function prepareResponseBody(
   // Blob
   if (val instanceof Blob) {
     const headers = new Headers({
-      "content-type": val.type,
-      "content-length": val.size.toString(),
+      // Same as `new Response(blob)`: no header when the type is unknown
+      ...(val.type && { "content-type": val.type }),
+      "content-length": `${val.size}`,
     });
 
     // File
