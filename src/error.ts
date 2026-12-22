@@ -1,4 +1,13 @@
 import { sanitizeStatusMessage, sanitizeStatusCode } from "./utils/sanitize.ts";
+import type { Issue } from "./utils/internal/standard-schema.ts";
+
+/**
+ * Validation failure details preserved on {@link HTTPError.validation} for server-side hooks.
+ */
+export interface ErrorValidation {
+  source?: string;
+  issues: ReadonlyArray<Issue>;
+}
 
 /**
  * Raw object describing HTTP error (passed to `HTTPError` constructor).
@@ -110,6 +119,12 @@ export class HTTPError<TData = unknown> extends Error implements ErrorBody<TData
    * Additional top level JSON body properties to attach in the error JSON body.
    */
   readonly body: Record<string, unknown> | undefined;
+
+  /**
+   * Validation failure details preserved for server-side error hooks.
+   * Excluded from the JSON response serialized to clients by {@link toJSON}.
+   */
+  readonly validation?: ErrorValidation | undefined;
 
   /**
    * Flag to indicate that the error was not handled by the application.

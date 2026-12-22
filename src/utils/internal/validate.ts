@@ -1,4 +1,9 @@
-import { type ErrorDetails, type ErrorInput, HTTPError } from "../../error.ts";
+import {
+  type ErrorDetails,
+  type ErrorInput,
+  type ErrorValidation,
+  HTTPError,
+} from "../../error.ts";
 
 import type { ServerRequest } from "srvx";
 import type {
@@ -63,6 +68,7 @@ export async function validateData<T>(
           message: VALIDATION_FAILED,
           issues: result.issues,
         },
+        { validation: { issues: result.issues } },
       );
     }
     return result.value;
@@ -72,11 +78,10 @@ export async function validateData<T>(
     const output = normalizeResult(fn(data));
     const res = output instanceof Promise ? await output : output;
     if (res === false) {
-      throw createValidationError(
-        options?.onError?.({
-          issues: [{ message: VALIDATION_FAILED }],
-        }) || { message: VALIDATION_FAILED },
-      );
+      const failure: FailureResult = { issues: [{ message: VALIDATION_FAILED }] };
+      throw createValidationError(options?.onError?.(failure) || { message: VALIDATION_FAILED }, {
+        validation: { issues: failure.issues },
+      });
     }
     if (res === true || res === undefined) {
       return data as T;
@@ -132,6 +137,7 @@ export function validatedRequest(
                     message: VALIDATION_FAILED,
                     issues: result.issues,
                   },
+                  { validation: { source: "body", issues: result.issues } },
                 );
               }
 
@@ -195,6 +201,7 @@ function validateSource<T>(
           message: VALIDATION_FAILED,
           issues: result.issues,
         },
+        { validation: { source, issues: result.issues } },
       );
     }
     const value = normalizeResult(result.value as T | Promise<T>);
@@ -214,8 +221,20 @@ function normalizeResult<T>(value: T | Promise<T>): T | Promise<T> {
   return Promise.resolve({ then: then.bind(value) });
 }
 
-function createValidationError(cause: ErrorDetails | FailureResult, options?: { thrown: boolean }) {
+function createValidationError(
+  cause: ErrorDetails | FailureResult,
+  options?: { thrown?: boolean; validation?: ErrorValidation },
+) {
   if (HTTPError.isError(cause)) {
+    if (options?.validation && !cause.validation) {
+      return Object.create(cause, {
+        validation: {
+          value: options.validation,
+          enumerable: false,
+          configurable: true,
+        },
+      }) as HTTPError;
+    }
     return cause;
   }
 
@@ -225,7 +244,7 @@ function createValidationError(cause: ErrorDetails | FailureResult, options?: { 
   const details = options?.thrown || cause instanceof Error ? undefined : input;
   const message = input?.message || VALIDATION_FAILED;
 
-  return new HTTPError({
+  const error = new HTTPError({
     cause,
     status: input?.status || details?.statusCode || 400,
     statusText: input?.statusText || details?.statusMessage || VALIDATION_FAILED,
@@ -239,4 +258,8 @@ function createValidationError(cause: ErrorDetails | FailureResult, options?: { 
         : details.data,
     body: details?.body,
   });
+  if (options?.validation) {
+    (error as { validation?: ErrorValidation }).validation = options.validation;
+  }
+  return error;
 }

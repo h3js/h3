@@ -1,7 +1,12 @@
 import type { ValidateFunction, ValidateIssues } from "../src/utils/internal/validate.ts";
 import { beforeEach, vi } from "vitest";
 import { z } from "zod/v4";
-import { readValidatedBody, getValidatedQuery, getValidatedRouterParams } from "../src/index.ts";
+import {
+  readValidatedBody,
+  getValidatedQuery,
+  getValidatedRouterParams,
+  type ErrorValidation,
+} from "../src/index.ts";
 import { describeMatrix } from "./_setup.ts";
 
 describeMatrix("validate", (t, { it, describe, expect }) => {
@@ -530,6 +535,139 @@ describeMatrix("validate", (t, { it, describe, expect }) => {
           message: "- Invalid input: expected number, received string",
         });
       });
+    });
+  });
+
+  describe("server-side error.validation", () => {
+    it("preserves source and issues for onError hook without exposing them in the response", async () => {
+      let captured: {
+        validation?: ErrorValidation;
+        data?: unknown;
+      } = {};
+      t.app.config.onError = (error) => {
+        captured = { validation: error.validation, data: error.data };
+      };
+      const { defineValidatedHandler } = await import("../src/index.ts");
+      t.app.post(
+        "/validated-route",
+        defineValidatedHandler({
+          validate: {
+            body: z.object({ count: z.number() }),
+            onError: () => ({
+              status: 422,
+              message: "Invalid input",
+            }),
+          },
+          handler: async (event) => {
+            await event.req.json();
+            return "ok";
+          },
+        }),
+      );
+
+      const res = await t.fetch("/validated-route", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ count: "bad" }),
+      });
+
+      expect(res.status).toBe(422);
+      const body = await res.json();
+      expect(body).toMatchObject({ status: 422, message: "Invalid input" });
+      expect(body.data).not.toHaveProperty("issues");
+      expect(body).not.toHaveProperty("validation");
+      expect(captured.validation?.source).toBe("body");
+      expect(captured.validation?.issues[0]?.message).toContain("expected number");
+    });
+
+    it("preserves validation source and issues when onError customizes data and body", async () => {
+      let captured: {
+        validation?: ErrorValidation;
+        data?: unknown;
+      } = {};
+      t.app.config.onError = (error) => {
+        captured = { validation: error.validation, data: error.data };
+      };
+      const { defineValidatedHandler } = await import("../src/index.ts");
+      t.app.post(
+        "/validated-custom-data",
+        defineValidatedHandler({
+          validate: {
+            headers: z.object({ "x-api-key": z.string().min(5) }),
+            onError: () => ({
+              status: 422,
+              message: "Unauthorized input",
+              data: { errorCode: "BAD_HEADER" },
+            }),
+          },
+          handler: () => "ok",
+        }),
+      );
+
+      const res = await t.fetch("/validated-custom-data", {
+        method: "POST",
+        headers: { "x-api-key": "12" },
+      });
+
+      expect(res.status).toBe(422);
+      const body = await res.json();
+      expect(body).toMatchObject({
+        status: 422,
+        message: "Unauthorized input",
+        data: { errorCode: "BAD_HEADER" },
+      });
+      expect(body).not.toHaveProperty("validation");
+      expect(captured.data).toEqual({ errorCode: "BAD_HEADER" });
+      expect(captured.validation?.source).toBe("headers");
+      expect(captured.validation?.issues[0]?.path).toEqual(["x-api-key"]);
+    });
+
+    it("preserves validation source for query/headers and when validate.onError returns an HTTPError", async () => {
+      const { HTTPError, defineRoute } = await import("../src/index.ts");
+      const captured: Array<unknown> = [];
+      t.app.config.onError = (error) => {
+        captured.push(error.validation);
+      };
+      const sharedError = new HTTPError({ status: 422, message: "Localized error" });
+
+      t.app.register(
+        defineRoute({
+          method: "GET",
+          route: "/query-fail",
+          validate: {
+            query: z.object({ page: z.string().min(2) }),
+            onError: () => sharedError,
+          },
+          handler: () => "ok",
+        }),
+      );
+
+      const res = await t.fetch("/query-fail?page=1");
+      expect(res.status).toBe(422);
+      const body = await res.json();
+      expect(body).toMatchObject({ status: 422, message: "Localized error" });
+      expect(body).not.toHaveProperty("validation");
+      expect(sharedError.validation).toBeUndefined();
+      expect(captured[0]).toMatchObject({
+        source: "query",
+        issues: [{ path: ["page"] }],
+      });
+    });
+
+    it("preserves issues for readValidatedBody when validator fails or returns false", async () => {
+      const captured: Array<unknown> = [];
+      t.app.config.onError = (error) => {
+        captured.push(error.validation);
+      };
+      t.app.post("/bool-fail", (event) =>
+        readValidatedBody(event, () => false, {
+          onError: () => ({ status: 422, message: "Rejected" }),
+        }),
+      );
+
+      const res = await t.fetch("/bool-fail", { method: "POST", body: "{}" });
+      expect(res.status).toBe(422);
+      expect(captured[0]).toEqual({ issues: [{ message: "Validation failed" }] });
     });
   });
 });

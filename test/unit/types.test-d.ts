@@ -311,6 +311,11 @@ describe("types", () => {
         },
         handler: () => "ok",
       });
+
+      const err = new (class extends Error {})() as import("../../src/error.ts").HTTPError;
+      expectTypeOf(err.validation).toEqualTypeOf<
+        import("../../src/error.ts").ErrorValidation | undefined
+      >();
     });
 
     it("accepts explicit schema generics", () => {
