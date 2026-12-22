@@ -348,6 +348,26 @@ describeMatrix("app", (t, { it, expect, describe }) => {
   });
 
   it.skipIf(t.target !== "node")(
+    "fromNodeHandler waits for a response ended after the handler returned",
+    async () => {
+      t.app.get(
+        "/",
+        fromNodeHandler((_req, res) => {
+          setTimeout(() => {
+            res.setHeader("x-late", "1");
+            res.statusCode = 201;
+            res.end("late");
+          }, 10);
+        }),
+      );
+      const res = await t.fetch("/");
+      expect(res.status).toBe(201);
+      expect(res.headers.get("x-late")).toBe("1");
+      expect(await res.text()).toBe("late");
+    },
+  );
+
+  it.skipIf(t.target !== "node")(
     "fromNodeHandler + piping (with Error and custom status)",
     async () => {
       const spy = vi.spyOn(console, "error").mockImplementation(() => {});
