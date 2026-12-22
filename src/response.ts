@@ -1,6 +1,7 @@
 import { FastResponse } from "srvx";
 import { HTTPError } from "./error.ts";
 import { isJSONSerializable } from "./utils/internal/object.ts";
+import { textEncoder } from "./utils/internal/encoding.ts";
 import { mergeStagedHeaders } from "./utils/internal/staged-headers.ts";
 import { sanitizeStatusCode, sanitizeStatusMessage } from "./utils/sanitize.ts";
 
@@ -205,13 +206,23 @@ function prepareResponse(
     const rawStatus = res.status || preparedRes?.status;
     const status = rawStatus ? sanitizeStatusCode(rawStatus) : undefined;
     const rawStatusText = res.statusText || preparedRes?.statusText;
+    let headers =
+      res.headers && preparedHeaders
+        ? mergeStagedHeaders(new Headers(res.headers), preparedHeaders)
+        : res.headers || preparedHeaders;
+    if (event.req.method === "HEAD" && typeof res.body === "string" && !nullBodyStatus(status)) {
+      headers = new Headers(headers);
+      if (!headers.has("content-type")) {
+        headers.set("content-type", "text/plain; charset=UTF-8");
+      }
+      if (!headers.has("content-length") && !headers.has("transfer-encoding")) {
+        headers.set("content-length", String(textEncoder.encode(res.body).byteLength));
+      }
+    }
     return new FastResponse(nullBody(event.req.method, status) ? null : res.body, {
       status,
       statusText: rawStatusText === undefined ? undefined : sanitizeStatusMessage(rawStatusText),
-      headers:
-        res.headers && preparedHeaders
-          ? mergeStagedHeaders(new Headers(res.headers), preparedHeaders)
-          : res.headers || preparedHeaders,
+      headers,
     });
   }
 
@@ -359,9 +370,12 @@ function prepareResponseBody(
 }
 
 function nullBody(method: string, status: number | undefined): boolean | 0 | undefined {
+  return method === "HEAD" || nullBodyStatus(status);
+}
+
+function nullBodyStatus(status: number | undefined): boolean {
   // prettier-ignore
-  return (method === "HEAD" ||
-    status === 100 || status === 101 || status === 102 ||
+  return (status === 100 || status === 101 || status === 102 ||
     status === 204 || status === 205 || status === 304
   );
 }
