@@ -440,6 +440,42 @@ describe("handler.ts", () => {
       });
     });
 
+    it("blocks blob() and bytes() and binds other request methods to the request", async () => {
+      const bodyHandler = defineValidatedHandler({
+        validate: { body: z.object({ name: z.string() }) },
+        handler: async (event) => {
+          const blocked: Record<string, string> = {};
+          for (const name of ["blob", "bytes"] as const) {
+            try {
+              await event.req[name]();
+              blocked[name] = "ok";
+            } catch (error) {
+              blocked[name] = (error as Error).message;
+            }
+          }
+          const clone = event.req.clone();
+          return { blocked, clone: await clone.json(), body: await event.req.json() };
+        },
+      });
+      const res = await bodyHandler.fetch(
+        toRequest("/", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: "tommy" }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        blocked: {
+          blob: "Cannot access .blob on request with JSON validation enabled. Use .json() instead.",
+          bytes:
+            "Cannot access .bytes on request with JSON validation enabled. Use .json() instead.",
+        },
+        clone: { name: "tommy" },
+        body: { name: "tommy" },
+      });
+    });
+
     it("invalid query", async () => {
       const res = await handler.fetch(
         toRequest("/?id=", {
