@@ -423,6 +423,44 @@ describeMatrix("router", (t, { it, expect, describe }) => {
       expect(await res.text()).toBe("");
     });
 
+    it("preserves UTF-8 string and JSON response metadata on HEAD", async () => {
+      t.app.get("/head-text", () => "é😀");
+      t.app.get("/head-json", () => ({ text: "é😀" }));
+
+      for (const [path, contentType] of [
+        ["/head-text", /text\/plain;\s*charset=UTF-8/i],
+        ["/head-json", /application\/json;\s*charset=UTF-8/i],
+      ] as const) {
+        const get = await t.fetch(path);
+        const body = await get.text();
+        const head = await t.fetch(path, { method: "HEAD" });
+        expect(head.headers.get("content-type")).toMatch(contentType);
+        expect(head.headers.get("content-length")).toBe(
+          String(new TextEncoder().encode(body).byteLength),
+        );
+        expect(await head.text()).toBe("");
+      }
+    });
+
+    it("preserves explicit content type and skips inferred length for no-content status", async () => {
+      t.app.get("/head-type", (event) => {
+        event.res.headers.set("content-type", "text/custom");
+        return "value";
+      });
+      t.app.get("/head-204", (event) => {
+        event.res.status = 204;
+        return "ignored";
+      });
+      const head = await t.fetch("/head-type", { method: "HEAD" });
+      expect(head.headers.get("content-type")).toBe("text/custom");
+      expect(head.headers.get("content-length")).toBe("5");
+      expect(await head.text()).toBe("");
+      const noContent = await t.fetch("/head-204", { method: "HEAD" });
+      expect(noContent.status).toBe(204);
+      expect(noContent.headers.get("content-length")).toBe(null);
+      expect(await noContent.text()).toBe("");
+    });
+
     it("explicit HEAD route takes precedence over GET fallback", async () => {
       t.app.get("/head-precedence", () => "get");
       t.app.head("/head-precedence", (event) => {
