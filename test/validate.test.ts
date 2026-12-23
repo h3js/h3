@@ -578,6 +578,35 @@ describeMatrix("validate", (t, { it, describe, expect }) => {
         clone: "ok",
       });
     });
+
+    it("preserves constructor identity and frozen own function properties", async () => {
+      const { validatedRequest } = await import("../src/utils/internal/validate.ts");
+      const req = new Request("http://localhost/test", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: '{"a":1}',
+      });
+      const waitUntil = (_promise: Promise<unknown>) => {};
+      Object.defineProperty(req, "waitUntil", {
+        value: waitUntil,
+        writable: false,
+        configurable: false,
+      });
+
+      const proxied = validatedRequest(req as any, {
+        body: {
+          "~standard": {
+            version: 1 as const,
+            vendor: "test",
+            validate: (value: unknown) => ({ value }),
+          },
+        },
+      });
+
+      expect(proxied.constructor).toBe(Request);
+      expect(proxied.constructor.name).toBe("Request");
+      expect((proxied as any).waitUntil).toBe(waitUntil);
+    });
   });
 });
 

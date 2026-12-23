@@ -144,7 +144,13 @@ export function validatedRequest(
         );
       }
       const value = Reflect.get(req, prop);
-      return typeof value === "function" ? value.bind(req) : value;
+      if (typeof value === "function" && (prop as string) !== "constructor") {
+        const own = Object.getOwnPropertyDescriptor(req, prop);
+        if (!own || own.configurable || own.writable !== false) {
+          return value.bind(req);
+        }
+      }
+      return value;
     },
   });
 }
