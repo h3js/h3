@@ -336,6 +336,7 @@ function prepareResponseBody(
     });
     if (val.type) {
       headers.set("content-type", val.type);
+    }
 
     // File
     let filename = (val as File).name;
