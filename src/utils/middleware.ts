@@ -1,8 +1,9 @@
 import { HTTPError } from "../error.ts";
-import { kHandled, kNotFound, toResponse } from "../response.ts";
+import { kHandled, kNotFound, toError, toResponse } from "../response.ts";
 import type { MaybePromise } from "../types/_utils.ts";
 
 import type { H3Event } from "../event.ts";
+import type { H3Config } from "../types/h3.ts";
 import type { Middleware } from "../types/handler.ts";
 import { assertBodySize } from "./body.ts";
 
@@ -22,8 +23,24 @@ export function onRequest(hook: (event: H3Event) => MaybePromise<void>): Middlew
  */
 export function onResponse(hook: (response: Response, event: H3Event) => unknown): Middleware {
   return async function _onResponseMiddleware(event, next) {
-    const rawBody = await next();
-    const response = await toResponse(rawBody, event);
+    let rawBody: unknown;
+    try {
+      rawBody = await next();
+    } catch (rawError: unknown) {
+      if (rawError === kHandled) {
+        throw rawError;
+      }
+      rawBody = toError(rawError);
+    }
+    const appConfig = event.app?.config as H3Config | undefined;
+    const responseConfig: H3Config | undefined = appConfig
+      ? {
+          debug: appConfig.debug,
+          silent: appConfig.silent,
+          onError: appConfig.onError,
+        }
+      : undefined;
+    const response = await toResponse(rawBody, event, responseConfig);
     const hookResponse = await hook(response, event);
     return hookResponse || response;
   };

@@ -1,6 +1,7 @@
 import { beforeEach } from "vitest";
 import { describeMatrix } from "./_setup.ts";
 import { H3 } from "../src/h3.ts";
+import { HTTPError } from "../src/error.ts";
 import { defineHandler } from "../src/handler.ts";
 import { Hono } from "hono";
 import { toMiddleware } from "../src/middleware.ts";
@@ -418,5 +419,80 @@ describeMatrix("onError middleware", (t, { it, expect }) => {
     expect(await (await t.fetch("/inner")).text()).toBe("inner");
     expect(await (await t.fetch("/outer")).text()).toBe("outer");
     expect(await (await t.fetch("/missing")).text()).toBe("outer caught");
+  });
+});
+
+describeMatrix("onResponse middleware", (t, { it, expect }) => {
+  it("runs when a handler throws HTTPError or plain Error (#1762)", async () => {
+    const seen: string[] = [];
+    const app = new H3({ silent: true });
+    app.use(
+      onResponse((response, event) => {
+        seen.push(`${event.url.pathname} ${response.status}`);
+      }),
+    );
+    app.get("/ok", () => "ok");
+    app.get("/denied", () => {
+      throw new HTTPError({ status: 401 });
+    });
+    app.get("/boom", () => {
+      throw new Error("boom");
+    });
+
+    expect((await app.request("/ok")).status).toBe(200);
+    expect((await app.request("/denied")).status).toBe(401);
+    expect((await app.request("/boom")).status).toBe(500);
+    expect((await app.request("/missing")).status).toBe(404);
+    expect(seen).toEqual(["/ok 200", "/denied 401", "/boom 500", "/missing 404"]);
+  });
+
+  it("can replace an error response and preserves single invocation of app hooks (#1762)", async () => {
+    const seen: number[] = [];
+    t.app.use(
+      onResponse((response) => {
+        seen.push(response.status);
+        if (response.status === 401) {
+          return new Response("custom-401", { status: 401 });
+        }
+      }),
+    );
+    t.app.get("/denied", () => {
+      throw new HTTPError({ status: 401 });
+    });
+
+    const res = await t.fetch("/denied");
+    expect(res.status).toBe(401);
+    expect(await res.text()).toBe("custom-401");
+    expect(seen).toEqual([401]);
+    expect(t.hooks.onError).toHaveBeenCalledTimes(1);
+    expect(t.hooks.onResponse).toHaveBeenCalledTimes(1);
+  });
+
+  it("composes with inner onError middleware for both handled and rethrown errors (#1762)", async () => {
+    const order: string[] = [];
+    const app = new H3({ silent: true });
+    app.use(
+      onResponse((response) => {
+        order.push(`onResponse:${response.status}`);
+      }),
+    );
+    app.use(
+      onError((error) => {
+        order.push(`onError:${error.status}`);
+        if (error.status === 403) {
+          return new Response("handled", { status: 418 });
+        }
+      }),
+    );
+    app.get("/handled", () => {
+      throw new HTTPError({ status: 403 });
+    });
+    app.get("/passthrough", () => {
+      throw new HTTPError({ status: 401 });
+    });
+
+    expect((await app.request("/handled")).status).toBe(418);
+    expect((await app.request("/passthrough")).status).toBe(401);
+    expect(order).toEqual(["onError:403", "onResponse:418", "onError:401", "onResponse:401"]);
   });
 });
