@@ -331,9 +331,11 @@ function prepareResponseBody(
 
   // Blob
   if (val instanceof Blob) {
+    // Omit `content-type` when the Blob (or File) has no type, matching
+    // `new Response(blob)`; an empty header value is not the same as absent.
     const headers = new Headers({
-      "content-type": val.type,
-      "content-length": val.size.toString(),
+      "content-length": String(val.size),
+      ...(val.type && { "content-type": val.type }),
     });
 
     // File
