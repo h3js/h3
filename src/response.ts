@@ -7,6 +7,7 @@ import { sanitizeStatusCode, sanitizeStatusMessage } from "./utils/sanitize.ts";
 import type { H3Config } from "./types/h3.ts";
 import {
   kEventDispose,
+  kEventOnResponse,
   kEventRes,
   kEventResHeaders,
   kEventResErrHeaders,
@@ -38,6 +39,42 @@ export function toResponse(
     return toResponse(response, event, config);
   }
 
+  const deferredHooks = val === kHandled ? undefined : event[kEventOnResponse];
+  if (deferredHooks?.length) {
+    return applyDeferredResponseHooks(response as Response, event, config, deferredHooks).then(
+      ({ response: finalResponse, replaced }) =>
+        finalizeResponse(finalResponse, replaced ? finalResponse : val, event, config),
+      (r) => toResponse(toError(r), event, config),
+    );
+  }
+  return finalizeResponse(response as Response, val, event, config);
+}
+
+async function applyDeferredResponseHooks(
+  response: Response,
+  event: H3Event,
+  config: H3Config,
+  hooks: ((response: Response, event: H3Event) => unknown)[],
+): Promise<{ response: Response; replaced: boolean }> {
+  let replaced = false;
+  while (hooks.length > 0) {
+    const hook = hooks.shift()!;
+    const hookRes = await hook(response, event);
+    if (hookRes) {
+      response = await prepareResponse(hookRes, event, config);
+      replaced = true;
+    }
+  }
+  event[kEventOnResponse] = undefined;
+  return { response, replaced };
+}
+
+function finalizeResponse(
+  response: Response,
+  val: unknown,
+  event: H3Event,
+  config: H3Config,
+): Response | Promise<Response> {
   const { onResponse } = config;
   if (onResponse) {
     // onResponse is a terminal side-effect hook (returns void). A throw/rejection here must not
@@ -49,17 +86,17 @@ export function toResponse(
       if (!config.silent) console.error(error);
     };
     try {
-      const hookRes = onResponse(response as Response, event);
+      const hookRes = onResponse(response, event);
       if (typeof (hookRes as PromiseLike<unknown>)?.then === "function") {
         return Promise.resolve(hookRes)
           .catch(logError)
-          .then(() => observeDispose(event, response as Response, val));
+          .then(() => observeDispose(event, response, val));
       }
     } catch (error) {
       logError(error);
     }
   }
-  return observeDispose(event, response as Response, val);
+  return observeDispose(event, response, val);
 }
 
 function observeDispose(event: H3Event, response: Response, val: unknown): Response {
@@ -137,7 +174,8 @@ export class HTTPResponse {
 // Assigned on the prototype (not as a class field) to keep it out of the public type surface.
 (HTTPResponse.prototype as HTTPResponseBrand)[kHTTPResponse] = true;
 
-function prepareResponse(
+/** @internal */
+export function prepareResponse(
   val: unknown,
   event: H3Event,
   config: H3Config,

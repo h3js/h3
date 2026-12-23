@@ -1,8 +1,8 @@
 import { HTTPError } from "../error.ts";
-import { kHandled, kNotFound, toError, toResponse } from "../response.ts";
+import { kEventOnResponse, type H3Event } from "../event.ts";
+import { kHandled, kNotFound, prepareResponse } from "../response.ts";
 import type { MaybePromise } from "../types/_utils.ts";
 
-import type { H3Event } from "../event.ts";
 import type { H3Config } from "../types/h3.ts";
 import type { Middleware } from "../types/handler.ts";
 import { assertBodySize } from "./body.ts";
@@ -27,20 +27,36 @@ export function onResponse(hook: (response: Response, event: H3Event) => unknown
     try {
       rawBody = await next();
     } catch (rawError: unknown) {
-      if (rawError === kHandled) {
-        throw rawError;
+      if (rawError !== kHandled) {
+        (event[kEventOnResponse] ??= []).push(hook);
       }
-      rawBody = toError(rawError);
+      throw rawError;
     }
-    const appConfig = event.app?.config as H3Config | undefined;
-    const responseConfig: H3Config | undefined = appConfig
-      ? {
-          debug: appConfig.debug,
-          silent: appConfig.silent,
-          onError: appConfig.onError,
+    if (rawBody === kNotFound && event[kNotFound]) {
+      (event[kEventOnResponse] ??= []).push(hook);
+      return rawBody;
+    }
+    const appConfig = (event.app?.config as H3Config | undefined) ?? {};
+    let response: Response;
+    try {
+      response = await prepareResponse(rawBody, event, appConfig);
+      const deferred = event[kEventOnResponse];
+      if (deferred?.length) {
+        while (deferred.length > 0) {
+          const innerHook = deferred.shift()!;
+          const innerRes = await innerHook(response, event);
+          if (innerRes) {
+            response = await prepareResponse(innerRes, event, appConfig);
+          }
         }
-      : undefined;
-    const response = await toResponse(rawBody, event, responseConfig);
+        event[kEventOnResponse] = undefined;
+      }
+    } catch (rawError: unknown) {
+      if (rawError !== kHandled) {
+        (event[kEventOnResponse] ??= []).push(hook);
+      }
+      throw rawError;
+    }
     const hookResponse = await hook(response, event);
     return hookResponse || response;
   };

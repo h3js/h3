@@ -5,7 +5,7 @@ import { HTTPError } from "../src/error.ts";
 import { defineHandler } from "../src/handler.ts";
 import { Hono } from "hono";
 import { toMiddleware } from "../src/middleware.ts";
-import { onError, onResponse } from "../src/index.ts";
+import { onDispose, onError, onResponse } from "../src/index.ts";
 
 describeMatrix("middleware", (t, { it, expect }) => {
   beforeEach(() => {
@@ -494,5 +494,103 @@ describeMatrix("onResponse middleware", (t, { it, expect }) => {
     expect((await app.request("/handled")).status).toBe(418);
     expect((await app.request("/passthrough")).status).toBe(401);
     expect(order).toEqual(["onError:403", "onResponse:418", "onError:401", "onResponse:401"]);
+  });
+
+  it("preserves outer onError middleware registered before onResponse (#1762)", async () => {
+    const order: string[] = [];
+    const app = new H3({ silent: true });
+    app.use(
+      onError((error) => {
+        order.push(`outerOnError:${error.status}`);
+        if (error.status === 401) {
+          return new Response("handled", { status: 418 });
+        }
+      }),
+    );
+    app.use(
+      onResponse((response) => {
+        order.push(`innerOnResponse:${response.status}`);
+      }),
+    );
+    app.get("/denied", () => {
+      throw new HTTPError({ status: 401 });
+    });
+    app.get("/passthrough", () => {
+      throw new HTTPError({ status: 403 });
+    });
+
+    const handledRes = await app.request("/denied");
+    expect(handledRes.status).toBe(418);
+    expect(await handledRes.text()).toBe("handled");
+
+    const passRes = await app.request("/passthrough");
+    expect(passRes.status).toBe(403);
+
+    const missingRes = await app.request("/missing");
+    expect(missingRes.status).toBe(404);
+
+    expect(order).toEqual([
+      "outerOnError:401",
+      "innerOnResponse:418",
+      "outerOnError:403",
+      "innerOnResponse:403",
+      "outerOnError:404",
+      "innerOnResponse:404",
+    ]);
+  });
+
+  it("preserves inner-to-outer onResponse order across an intervening onError (#1762)", async () => {
+    const order: string[] = [];
+    const app = new H3({ silent: true });
+    app.use(
+      onResponse((response) => {
+        order.push(`outerOnResponse:${response.status}`);
+      }),
+    );
+    app.use(
+      onError(() => {
+        order.push("midOnError");
+        return new Response("recovered", { status: 418 });
+      }),
+    );
+    app.use(
+      onResponse((response) => {
+        order.push(`innerOnResponse:${response.status}`);
+      }),
+    );
+    app.get("/boom", () => {
+      throw new HTTPError({ status: 401 });
+    });
+
+    const res = await app.request("/boom");
+    expect(res.status).toBe(418);
+    expect(order).toEqual(["midOnError", "innerOnResponse:418", "outerOnResponse:418"]);
+  });
+
+  it("runs onDispose after middleware onResponse and global onResponse on thrown errors (#1762)", async () => {
+    const calls: string[] = [];
+    t.hooks.onResponse.mockImplementation(() => {
+      calls.push("app:onResponse");
+    });
+    t.app.use(
+      onResponse(() => {
+        calls.push("mw:onResponse");
+      }),
+    );
+    t.app.get("/denied", (event) => {
+      onDispose(event, () => {
+        calls.push("dispose");
+      });
+      throw new HTTPError({ status: 401 });
+    });
+
+    const res = await t.fetch("/denied");
+    expect(res.status).toBe(401);
+    await res.text();
+    const start = Date.now();
+    while (!calls.includes("dispose") && Date.now() - start < 1000) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(calls).toEqual(["mw:onResponse", "app:onResponse", "dispose"]);
   });
 });

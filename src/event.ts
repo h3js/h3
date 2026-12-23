@@ -26,6 +26,8 @@ export const kMalformedURL: unique symbol = /* @__PURE__ */ Symbol.for(`${kEvent
 
 export const kEventDispose: unique symbol = /* @__PURE__ */ Symbol.for(`${kEventNS}dispose`);
 
+export const kEventOnResponse: unique symbol = /* @__PURE__ */ Symbol.for(`${kEventNS}onResponse`);
+
 export interface HTTPEvent<TRequest extends EventHandlerRequest = EventHandlerRequest> {
   /**
    * Incoming HTTP request info.
@@ -46,6 +48,8 @@ export interface H3Event<TRequest extends EventHandlerRequest = EventHandlerRequ
   [kMalformedURL]?: boolean;
   /** @internal Dispose state, installed by the first `onDispose` registration. */
   [kEventDispose]?: DisposeState;
+  /** @internal Deferred `onResponse()` middleware hooks awaiting final response rendering. */
+  [kEventOnResponse]?: ((response: Response, event: H3Event) => unknown)[];
   /**
    * @internal Set when no route matched in the app that owns the event, so
    * `onError()` renders the miss as a 404. Shares its key with the `kNotFound`
