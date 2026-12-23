@@ -332,9 +332,10 @@ function prepareResponseBody(
   // Blob
   if (val instanceof Blob) {
     const headers = new Headers({
-      "content-type": val.type,
       "content-length": val.size.toString(),
     });
+    if (val.type) {
+      headers.set("content-type", val.type);
 
     // File
     let filename = (val as File).name;
