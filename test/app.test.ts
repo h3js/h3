@@ -1,6 +1,11 @@
 import { vi } from "vitest";
 import { Readable as NodeStreamReadable, Transform as NodeStreamTransoform } from "node:stream";
+import { once } from "node:events";
+import { IncomingMessage, ServerResponse } from "node:http";
+import { Socket } from "node:net";
 import { fromNodeHandler } from "../src/adapters.ts";
+import { kHandled } from "../src/response.ts";
+import type { H3Event } from "../src/event.ts";
 import { withBase } from "../src/utils/base.ts";
 import { HTTPError } from "../src/error.ts";
 import { onError, onResponse } from "../src/utils/middleware.ts";
@@ -364,6 +369,21 @@ describeMatrix("app", (t, { it, expect, describe }) => {
       expect(res.status).toBe(201);
       expect(res.headers.get("x-late")).toBe("1");
       expect(await res.text()).toBe("late");
+    },
+  );
+
+  it.skipIf(t.target !== "node")(
+    "fromNodeHandler settles when the response closed before the handler ran",
+    async () => {
+      const req = new IncomingMessage(new Socket());
+      req.url = "/";
+      const res = new ServerResponse(req);
+      res.destroy();
+      await once(res, "close");
+
+      const event = { url: new URL("http://localhost/"), runtime: { node: { req, res } } };
+      const result = fromNodeHandler(() => {})(event as unknown as H3Event);
+      await expect(result).resolves.toBe(kHandled);
     },
   );
 

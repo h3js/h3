@@ -158,9 +158,14 @@ function callNodeHandler(
         ).catch((error) => reject(new HTTPError({ cause: error, unhandled: true })));
       } else {
         // Settled by the response listeners above: the handler may end `res` from a callback after it returned
-        return Promise.resolve((handler as NodeHandler)(req, res)).catch((error) =>
-          reject(new HTTPError({ cause: error, unhandled: true })),
-        );
+        return Promise.resolve((handler as NodeHandler)(req, res))
+          .then(() => {
+            // "close" may have been emitted before the listeners above were attached
+            if (res.closed || res.destroyed) {
+              resolve(kHandled);
+            }
+          })
+          .catch((error) => reject(new HTTPError({ cause: error, unhandled: true })));
       }
     } catch (error: unknown) {
       reject(new HTTPError({ cause: error, unhandled: true }));
