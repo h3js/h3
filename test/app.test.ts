@@ -94,6 +94,16 @@ describeMatrix("app", (t, { it, expect, describe }) => {
     expect(await res.text()).toBe("<h1>Hello World</h1>");
   });
 
+  it("does not send an empty content-type for a Blob without a type", async () => {
+    t.app.use(() => {
+      return new Blob(["hello"]);
+    });
+    const res = await t.fetch("/");
+
+    expect(res.headers.get("content-type")).toBeNull();
+    expect(await res.text()).toBe("hello");
+  });
+
   it("can return File directly", async () => {
     t.app.use(
       () =>
@@ -842,3 +852,4 @@ describeMatrix("app", (t, { it, expect, describe }) => {
     });
   });
 });
+it("does not send an empty content-type for a Blob without a type", 
