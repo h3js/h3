@@ -852,4 +852,3 @@ describeMatrix("app", (t, { it, expect, describe }) => {
     });
   });
 });
-it("does not send an empty content-type for a Blob without a type", 
