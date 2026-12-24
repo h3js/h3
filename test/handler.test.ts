@@ -540,6 +540,37 @@ describe("handler.ts", () => {
       expect(await res.json()).toMatchObject({ message: "query" });
     });
 
+    it("blocks blob/bytes and binds methods on a validated request", async () => {
+      const bodySchema = z.object({ a: z.number() });
+      const handler = defineValidatedHandler({
+        validate: { body: bodySchema },
+        handler: async (event) => {
+          const errors: string[] = [];
+          for (const method of ["blob", "bytes"] as const) {
+            try {
+              await event.req[method]();
+            } catch (error) {
+              errors.push(`${method}: ${(error as Error).message}`);
+            }
+          }
+          const clone = event.req.clone();
+          return { errors, clonedUrl: clone.url };
+        },
+      });
+      const res = await handler.fetch(
+        toRequest("/", {
+          method: "POST",
+          body: JSON.stringify({ a: 1 }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.errors).toHaveLength(2);
+      expect(json.errors[0]).toContain("Cannot access .blob");
+      expect(json.errors[1]).toContain("Cannot access .bytes");
+      expect(typeof json.clonedUrl).toBe("string");
+    });
+
     describe("async validation", () => {
       const asyncHandler = defineValidatedHandler({
         validate: {
