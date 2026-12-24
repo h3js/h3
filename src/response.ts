@@ -205,13 +205,33 @@ function prepareResponse(
     const rawStatus = res.status || preparedRes?.status;
     const status = rawStatus ? sanitizeStatusCode(rawStatus) : undefined;
     const rawStatusText = res.statusText || preparedRes?.statusText;
+    const headers =
+      res.headers && preparedHeaders
+        ? mergeStagedHeaders(new Headers(res.headers), preparedHeaders)
+        : res.headers || preparedHeaders;
+    if (event.req.method === "HEAD" && typeof res.body === "string") {
+      // The runtime normally derives these from the body, but HEAD strips it.
+      const headHeaders = new Headers(headers);
+      if (!headHeaders.has("content-type")) {
+        headHeaders.set("content-type", "text/plain; charset=UTF-8");
+      }
+      if (!headHeaders.has("content-length")) {
+        headHeaders.set(
+          "content-length",
+          new TextEncoder().encode(res.body).byteLength.toString(),
+        );
+      }
+      return new FastResponse(null, {
+        status,
+        statusText:
+          rawStatusText === undefined ? undefined : sanitizeStatusMessage(rawStatusText),
+        headers: headHeaders,
+      });
+    }
     return new FastResponse(nullBody(event.req.method, status) ? null : res.body, {
       status,
       statusText: rawStatusText === undefined ? undefined : sanitizeStatusMessage(rawStatusText),
-      headers:
-        res.headers && preparedHeaders
-          ? mergeStagedHeaders(new Headers(res.headers), preparedHeaders)
-          : res.headers || preparedHeaders,
+      headers,
     });
   }
 
@@ -297,7 +317,7 @@ function prepareResponseBody(
   // Text
   if (valType === "string") {
     // Default header is text/plain we don't set it for performance reasons
-    // new Response("").headers.get('content-type') === "text/plain;charset=UTF-8"
+    // new Response("").headers.get('content-type') === "text/plain; charset=UTF-8"
     return { body: val as string };
   }
 
