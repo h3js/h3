@@ -47,7 +47,7 @@ export function onDispose(event: H3Event, cb: DisposeCallback): void {
     };
     state = event[kEventDispose] = _state;
   }
-  if (state.disposed) {
+  if (state.disposed && state.callbacks.length === 0) {
     invokeDisposeCallbacks(event, [cb], state.reason);
   } else {
     state.callbacks.push(cb);
@@ -124,9 +124,9 @@ function fireDispose(event: H3Event, state: DisposeState, reason: unknown): void
   }
   state.disposed = true;
   state.reason = reason;
-  const callbacks = state.callbacks;
-  state.callbacks = [];
-  invokeDisposeCallbacks(event, callbacks, reason);
+  // Keep the queue available while callbacks run so reentrant registrations
+  // are appended in registration order.
+  invokeDisposeCallbacks(event, state.callbacks, reason);
 }
 
 function invokeDisposeCallbacks(
@@ -145,6 +145,7 @@ function invokeDisposeCallbacks(
       reportDisposeError(event, error);
     }
   }
+  callbacks.length = 0;
   if (pending.length > 0) {
     // Post-response work is not guaranteed to run on serverless runtimes
     // unless handed to the platform.
