@@ -4,7 +4,7 @@ import { H3 } from "../src/h3.ts";
 import { defineHandler } from "../src/handler.ts";
 import { Hono } from "hono";
 import { toMiddleware } from "../src/middleware.ts";
-import { onError, onResponse } from "../src/index.ts";
+import { HTTPError, onError, onResponse } from "../src/index.ts";
 
 describeMatrix("middleware", (t, { it, expect }) => {
   beforeEach(() => {
@@ -193,6 +193,29 @@ describeMatrix("middleware", (t, { it, expect }) => {
     const res = await t.fetch("/");
     expect(res.status).toBe(200);
     expect(res.headers.getSetCookie()).toMatchObject(["session=abc123; Path=/; HttpOnly"]);
+  });
+
+  it("onResponse() middleware runs for error responses", async () => {
+    const seen: string[] = [];
+    t.app.use(
+      onResponse((response, event) => {
+        seen.push(`${event.url.pathname} ${response.status}`);
+      }),
+    );
+    t.app.get("/ok", () => "ok");
+    t.app.get("/denied", () => {
+      throw new HTTPError({ status: 401 });
+    });
+    t.app.get("/boom", () => {
+      throw new HTTPError({ status: 500 });
+    });
+
+    const statuses: number[] = [];
+    for (const path of ["/ok", "/denied", "/boom"]) {
+      statuses.push((await t.fetch(path)).status);
+    }
+    expect(statuses).toEqual([200, 401, 500]);
+    expect(seen).toEqual(["/ok 200", "/denied 401", "/boom 500"]);
   });
 
   // Regression for #1477: the Uint8Array branch used to set `content-length` on

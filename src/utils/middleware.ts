@@ -1,5 +1,5 @@
 import { HTTPError } from "../error.ts";
-import { kHandled, kNotFound, toResponse } from "../response.ts";
+import { kHandled, kNotFound, toError, toResponse } from "../response.ts";
 import type { MaybePromise } from "../types/_utils.ts";
 
 import type { H3Event } from "../event.ts";
@@ -22,8 +22,17 @@ export function onRequest(hook: (event: H3Event) => MaybePromise<void>): Middlew
  */
 export function onResponse(hook: (response: Response, event: H3Event) => unknown): Middleware {
   return async function _onResponseMiddleware(event, next) {
-    const rawBody = await next();
-    const response = await toResponse(rawBody, event);
+    let response: Response;
+    try {
+      response = await toResponse(await next(), event);
+    } catch (error) {
+      response = await toResponse(toError(error), event);
+      const hookResponse = await hook(response, event);
+      if (hookResponse) {
+        return hookResponse;
+      }
+      throw error;
+    }
     const hookResponse = await hook(response, event);
     return hookResponse || response;
   };
