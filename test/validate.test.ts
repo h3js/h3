@@ -532,6 +532,82 @@ describeMatrix("validate", (t, { it, describe, expect }) => {
       });
     });
   });
+
+  describe("validatedRequest body methods", () => {
+    it("blocks blob() and bytes() and binds clone() on native Request", async () => {
+      const schema = {
+        "~standard": {
+          version: 1 as const,
+          vendor: "test",
+          validate: (value: unknown) => ({ value }),
+        },
+      };
+      const { defineValidatedHandler } = await import("../src/index.ts");
+      t.app.post(
+        "/methods",
+        defineValidatedHandler({
+          validate: { body: schema },
+          handler: async (event) => {
+            const results: Record<string, string> = {};
+            for (const method of ["text", "blob", "bytes", "clone"] as const) {
+              try {
+                const value = event.req[method]();
+                if (value instanceof Promise) {
+                  await value;
+                }
+                results[method] = "ok";
+              } catch (error) {
+                results[method] = `${(error as Error).name}: ${(error as Error).message}`;
+              }
+            }
+            return results;
+          },
+        }),
+      );
+
+      const res = await t.app.request("/methods", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: '{"a":1}',
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        text: "TypeError: Cannot access .text on request with JSON validation enabled. Use .json() instead.",
+        blob: "TypeError: Cannot access .blob on request with JSON validation enabled. Use .json() instead.",
+        bytes: "TypeError: Cannot access .bytes on request with JSON validation enabled. Use .json() instead.",
+        clone: "ok",
+      });
+    });
+
+    it("preserves constructor identity and frozen own function properties", async () => {
+      const { validatedRequest } = await import("../src/utils/internal/validate.ts");
+      const req = new Request("http://localhost/test", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: '{"a":1}',
+      });
+      const waitUntil = (_promise: Promise<unknown>) => {};
+      Object.defineProperty(req, "waitUntil", {
+        value: waitUntil,
+        writable: false,
+        configurable: false,
+      });
+
+      const proxied = validatedRequest(req as any, {
+        body: {
+          "~standard": {
+            version: 1 as const,
+            vendor: "test",
+            validate: (value: unknown) => ({ value }),
+          },
+        },
+      });
+
+      expect(proxied.constructor).toBe(Request);
+      expect(proxied.constructor.name).toBe("Request");
+      expect((proxied as any).waitUntil).toBe(waitUntil);
+    });
+  });
 });
 
 /**
