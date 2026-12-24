@@ -68,7 +68,9 @@ serve(app);
 
 The `getContents` reads the file and returns its contents, pretty simple. The `getMeta` uses `fs.stat` to get the file metadata. If the file does not exist or is not a file, it returns `undefined`. Otherwise, it returns the file size and the last modification time.
 
-The file size and last modification time are used to create an etag to send a `304 Not Modified` response if the file has not been modified since the last request. This is useful to avoid sending the same file multiple times if it has not changed.
+The last modification time is sent as the `Last-Modified` header and used for conditional requests with `If-Modified-Since` to send a `304 Not Modified` response if the file has not changed. The file size is used for `Content-Length`.
+
+To also support `ETag` / `If-None-Match` conditional requests, return an `etag` value from `getMeta`.
 
 > [!TIP]
 > The `id` is the full request path. To serve the directory under a prefix such as `/public`, wrap the handler with `withBase` so the prefix is removed first:
