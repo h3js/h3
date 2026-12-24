@@ -558,17 +558,13 @@ describeMatrix("app", (t, { it, expect, describe }) => {
     const textHead = await t.fetch("/head-text", { method: "HEAD" });
     expect(textHead.status).toBe(200);
     expect(await textHead.text()).toBe("");
-    expect(textHead.headers.get("content-type")).toMatch(
-      /^text\/plain;\s?charset=UTF-8$/,
-    );
+    expect(textHead.headers.get("content-type")).toMatch(/^text\/plain;\s?charset=UTF-8$/);
     expect(textHead.headers.get("content-length")).toBe("11");
 
     const jsonHead = await t.fetch("/head-json", { method: "HEAD" });
     expect(jsonHead.status).toBe(200);
     expect(await jsonHead.text()).toBe("");
-    expect(jsonHead.headers.get("content-type")).toBe(
-      "application/json;charset=UTF-8",
-    );
+    expect(jsonHead.headers.get("content-type")).toBe("application/json;charset=UTF-8");
     expect(jsonHead.headers.get("content-length")).toBe("26");
   });
 

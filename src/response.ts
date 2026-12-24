@@ -216,15 +216,11 @@ function prepareResponse(
         headHeaders.set("content-type", "text/plain; charset=UTF-8");
       }
       if (!headHeaders.has("content-length")) {
-        headHeaders.set(
-          "content-length",
-          new TextEncoder().encode(res.body).byteLength.toString(),
-        );
+        headHeaders.set("content-length", new TextEncoder().encode(res.body).byteLength.toString());
       }
       return new FastResponse(null, {
         status,
-        statusText:
-          rawStatusText === undefined ? undefined : sanitizeStatusMessage(rawStatusText),
+        statusText: rawStatusText === undefined ? undefined : sanitizeStatusMessage(rawStatusText),
         headers: headHeaders,
       });
     }
