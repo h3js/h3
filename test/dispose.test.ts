@@ -181,6 +181,21 @@ describeMatrix("event.onDispose", (ctx, { it, expect }) => {
     }
   });
 
+  it("runs callbacks registered during disposal after the earlier callbacks", async () => {
+    const calls: string[] = [];
+    ctx.app.get("/test", (event) => {
+      onDispose(event, () => {
+        calls.push("first");
+        onDispose(event, () => calls.push("third"));
+      });
+      onDispose(event, () => calls.push("second"));
+      return "ok";
+    });
+    await (await ctx.fetch("/test")).text();
+    await waitFor(() => calls.length === 3);
+    expect(calls).toEqual(["first", "second", "third"]);
+  });
+
   it("registering after disposal fires immediately with the same reason", async () => {
     let capturedEvent: H3Event | undefined;
     let disposed = false;
