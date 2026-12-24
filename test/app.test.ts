@@ -305,6 +305,21 @@ describeMatrix("app", (t, { it, expect, describe }) => {
     expect(await res.json()).toEqual({ works: 1 });
   });
 
+  it.skipIf(t.target !== "node")(
+    "fromNodeHandler waits for handlers that end the response asynchronously",
+    async () => {
+      t.app.get(
+        "/",
+        fromNodeHandler((_req, res) => {
+          setTimeout(() => res.end("later"), 10);
+        }),
+      );
+      const res = await t.fetch("/");
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("later");
+    },
+  );
+
   it.skipIf(t.target !== "node")("fromNodeHandler syncs raw req.url with the h3 view", async () => {
     let rawUrlAfter: string | undefined;
     t.app.config.onResponse = (_res, event) => {

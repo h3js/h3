@@ -158,7 +158,11 @@ function callNodeHandler(
         ).catch((error) => reject(new HTTPError({ cause: error, unhandled: true })));
       } else {
         return Promise.resolve((handler as NodeHandler)(req, res))
-          .then(() => resolve(kHandled))
+          .then(() => {
+            if (res.writableEnded || res.destroyed) {
+              resolve(kHandled);
+            }
+          })
           .catch((error) => reject(new HTTPError({ cause: error, unhandled: true })));
       }
     } catch (error: unknown) {
