@@ -71,20 +71,17 @@ interface ChainRule extends PreMergedRouteRuleEntry {
  */
 export function routeContainmentRanks(paths: string[]): Map<string, number> {
   const ranks = new Map<string, number>(paths.map((path) => [path, 0]));
-  for (let i = 0; i < paths.length; i++) {
-    for (let j = i + 1; j < paths.length; j++) {
-      const [a, b] = [paths[i]!, paths[j]!];
-      let rel: ReturnType<typeof compareRoutes>;
-      try {
-        rel = compareRoutes(a, b);
-      } catch {
-        continue;
-      }
-      if (rel === "superset") {
-        ranks.set(b, ranks.get(b)! + 1);
-      } else if (rel === "subset") {
-        ranks.set(a, ranks.get(a)! + 1);
-      }
+  for (const [a, b] of comparablePairs(paths)) {
+    let rel: ReturnType<typeof compareRoutes>;
+    try {
+      rel = compareRoutes(a, b);
+    } catch {
+      continue;
+    }
+    if (rel === "superset") {
+      ranks.set(b, ranks.get(b)! + 1);
+    } else if (rel === "subset") {
+      ranks.set(a, ranks.get(a)! + 1);
     }
   }
   return ranks;
@@ -106,31 +103,28 @@ export function preMergeRuleLayers(
   const paths = [...byPath.keys()];
 
   const subsumers = new Map<string, string[]>(paths.map((path) => [path, []]));
-  for (let i = 0; i < paths.length; i++) {
-    for (let j = i + 1; j < paths.length; j++) {
-      const [a, b] = [paths[i]!, paths[j]!];
-      switch (compareRoutes(a, b)) {
-        case "disjoint": {
-          break;
-        }
-        case "equal": {
-          throw new Error(
-            `[h3] rules: preMerge: \`${a}\` and \`${b}\` match the same paths — merge them into one rule`,
-          );
-        }
-        case "superset": {
-          subsumers.get(b)!.push(a);
-          break;
-        }
-        case "subset": {
-          subsumers.get(a)!.push(b);
-          break;
-        }
-        case "partial": {
-          throw new Error(
-            `[h3] rules: preMerge: \`${a}\` and \`${b}\` partially overlap — the most specific match is ambiguous. Split the overlap into explicit rules or disable preMerge.`,
-          );
-        }
+  for (const [a, b] of comparablePairs(paths)) {
+    switch (compareRoutes(a, b)) {
+      case "disjoint": {
+        break;
+      }
+      case "equal": {
+        throw new Error(
+          `[h3] rules: preMerge: \`${a}\` and \`${b}\` match the same paths — merge them into one rule`,
+        );
+      }
+      case "superset": {
+        subsumers.get(b)!.push(a);
+        break;
+      }
+      case "subset": {
+        subsumers.get(a)!.push(b);
+        break;
+      }
+      case "partial": {
+        throw new Error(
+          `[h3] rules: preMerge: \`${a}\` and \`${b}\` partially overlap — the most specific match is ambiguous. Split the overlap into explicit rules or disable preMerge.`,
+        );
       }
     }
   }
@@ -203,5 +197,25 @@ function mergeChainRule(
     }
   } else if (entry.options !== false) {
     merged.set(entry.name, { ...entry, paramRoutes: [entry.route] });
+  }
+}
+
+/** Plain segments only: no pattern syntax, escapes, trailing slash or dot segments. */
+const LITERAL_PATH_RE = /^(?:\/[\w~-][\w.~-]*)+$/;
+
+/**
+ * Every pair of `paths` that can overlap, in order. Two different literal paths
+ * never do, and a rule set can hold one per page of a site: comparing all of
+ * them is quadratic, and past the 1024 patterns rou3 keeps parsed, each
+ * comparison parses both again.
+ */
+function* comparablePairs(paths: string[]): Generator<[string, string]> {
+  const literal = paths.map((path) => LITERAL_PATH_RE.test(path));
+  for (let i = 0; i < paths.length; i++) {
+    for (let j = i + 1; j < paths.length; j++) {
+      if (!literal[i] || !literal[j]) {
+        yield [paths[i]!, paths[j]!];
+      }
+    }
   }
 }
