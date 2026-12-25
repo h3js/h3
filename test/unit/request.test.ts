@@ -219,6 +219,21 @@ describe("getRequestProtocol", () => {
     const event = makeEvent({ "x-forwarded-proto": "https" }, "http://localhost/test");
     expect(getRequestProtocol(event, { xForwardedProto: false })).toBe("http");
   });
+
+  it("matches uppercase x-forwarded-proto: HTTPS when enabled", () => {
+    const event = makeEvent({ "x-forwarded-proto": "HTTPS" }, "http://localhost/test");
+    expect(getRequestProtocol(event, { xForwardedProto: true })).toBe("https");
+  });
+
+  it("matches mixed-case x-forwarded-proto: Http when enabled", () => {
+    const event = makeEvent({ "x-forwarded-proto": "Http" }, "https://localhost/test");
+    expect(getRequestProtocol(event, { xForwardedProto: true })).toBe("http");
+  });
+
+  it("matches comma-separated uppercase x-forwarded-proto (HTTPS, HTTP) when enabled", () => {
+    const event = makeEvent({ "x-forwarded-proto": "HTTPS, HTTP" }, "http://localhost/test");
+    expect(getRequestProtocol(event, { xForwardedProto: true })).toBe("https");
+  });
 });
 
 describe("toRequest", () => {
