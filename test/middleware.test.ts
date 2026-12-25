@@ -4,7 +4,7 @@ import { H3 } from "../src/h3.ts";
 import { defineHandler } from "../src/handler.ts";
 import { Hono } from "hono";
 import { toMiddleware } from "../src/middleware.ts";
-import { onError, onResponse } from "../src/index.ts";
+import { HTTPError, onError, onResponse } from "../src/index.ts";
 
 describeMatrix("middleware", (t, { it, expect }) => {
   beforeEach(() => {
@@ -211,6 +211,56 @@ describeMatrix("middleware", (t, { it, expect }) => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-length")).toBe("3");
     expect(res.headers.getSetCookie()).toMatchObject(["session=abc123; Path=/; HttpOnly"]);
+  });
+
+  it("onResponse() runs when a handler throws HTTPError or Error (#1762)", async () => {
+    const seen: Array<[string, number]> = [];
+    const app = new H3({ silent: true });
+    app.use(
+      onResponse((response, event) => {
+        seen.push([event.url.pathname, response.status]);
+      }),
+    );
+    app.get("/ok", () => "ok");
+    app.get("/denied", () => {
+      throw new HTTPError({ status: 401 });
+    });
+    app.get("/boom", () => {
+      throw new Error("boom");
+    });
+
+    expect((await app.request("/ok")).status).toBe(200);
+    expect((await app.request("/denied")).status).toBe(401);
+    expect((await app.request("/boom")).status).toBe(500);
+    expect((await app.request("/missing")).status).toBe(404);
+    expect(seen).toEqual([
+      ["/ok", 200],
+      ["/denied", 401],
+      ["/boom", 500],
+      ["/missing", 404],
+    ]);
+  });
+
+  it("onResponse() sees custom error response from app onError and can replace it (#1762)", async () => {
+    const seen: number[] = [];
+    const app = new H3({
+      silent: true,
+      onError: () => new Response("handled", { status: 418 }),
+    });
+    app.use(
+      onResponse((response) => {
+        seen.push(response.status);
+        return new Response(`wrapped ${response.status}`, { status: response.status });
+      }),
+    );
+    app.get("/boom", () => {
+      throw new Error("boom");
+    });
+
+    const res = await app.request("/boom");
+    expect(res.status).toBe(418);
+    expect(await res.text()).toBe("wrapped 418");
+    expect(seen).toEqual([418]);
   });
 
   // Regression: `event.url.pathname` is canonicalized before matching (needless
