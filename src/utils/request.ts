@@ -503,7 +503,7 @@ export function getRequestProtocol(
 ): "http" | "https" | (string & {}) {
   if (opts.xForwardedProto) {
     const _header = event.req.headers.get("x-forwarded-proto");
-    const forwardedProto = (_header || "").split(",")[0].trim();
+    const forwardedProto = (_header || "").split(",")[0].trim().toLowerCase();
     if (forwardedProto === "https") {
       return "https";
     }
