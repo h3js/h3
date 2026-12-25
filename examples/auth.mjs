@@ -4,6 +4,6 @@ export const app = new H3();
 
 const auth = basicAuth({ password: "test" });
 
-app.get("/", (event) => `Hello ${event.context.basicAuth?.username}!`, [auth]);
+app.get("/", (event) => `Hello ${event.context.basicAuth?.username}!`, { middleware: [auth] });
 
 serve(app);
