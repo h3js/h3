@@ -538,6 +538,24 @@ describeMatrix("app", (t, { it, expect, describe }) => {
     expect(res.headers.get("x-from-response")).toBe("1");
   });
 
+  it("keeps content-type and content-length on HEAD responses", async () => {
+    t.app.get("/text", () => "hello world");
+    t.app.get("/json", () => ({ a: 1, b: "two" }));
+
+    const text = await t.fetch("/text", { method: "HEAD" });
+    expect(text.status).toBe(200);
+    expect(text.headers.get("content-type")).toBe("text/plain; charset=UTF-8");
+    expect(text.headers.get("content-length")).toBe("11");
+    expect(await text.text()).toBe("");
+
+    const jsonBody = await (await t.fetch("/json")).text();
+    const json = await t.fetch("/json", { method: "HEAD" });
+    expect(json.status).toBe(200);
+    expect(json.headers.get("content-type")).toBe("application/json;charset=UTF-8");
+    expect(json.headers.get("content-length")).toBe(String(jsonBody.length));
+    expect(await json.text()).toBe("");
+  });
+
   it("strips the body for a HEAD request while merging prepared headers into a mutable Response", async () => {
     t.app.use((event) => {
       event.res.headers.set("x-from-event", "1");

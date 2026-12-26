@@ -205,13 +205,23 @@ function prepareResponse(
     const rawStatus = res.status || preparedRes?.status;
     const status = rawStatus ? sanitizeStatusCode(rawStatus) : undefined;
     const rawStatusText = res.statusText || preparedRes?.statusText;
+    let headers =
+      res.headers && preparedHeaders
+        ? mergeStagedHeaders(new Headers(res.headers), preparedHeaders)
+        : res.headers || preparedHeaders;
+    if (event.req.method === "HEAD" && typeof res.body === "string" && !nullBody("GET", status)) {
+      headers = new Headers(headers);
+      if (!headers.has("content-type")) {
+        headers.set("content-type", "text/plain; charset=UTF-8");
+      }
+      if (!headers.has("content-length")) {
+        headers.set("content-length", String(new TextEncoder().encode(res.body).byteLength));
+      }
+    }
     return new FastResponse(nullBody(event.req.method, status) ? null : res.body, {
       status,
       statusText: rawStatusText === undefined ? undefined : sanitizeStatusMessage(rawStatusText),
-      headers:
-        res.headers && preparedHeaders
-          ? mergeStagedHeaders(new Headers(res.headers), preparedHeaders)
-          : res.headers || preparedHeaders,
+      headers,
     });
   }
 
