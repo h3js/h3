@@ -4,7 +4,7 @@ import { H3 } from "../src/h3.ts";
 import { defineHandler } from "../src/handler.ts";
 import { Hono } from "hono";
 import { toMiddleware } from "../src/middleware.ts";
-import { onError, onResponse } from "../src/index.ts";
+import { HTTPError, onError, onResponse } from "../src/index.ts";
 
 describeMatrix("middleware", (t, { it, expect }) => {
   beforeEach(() => {
@@ -385,6 +385,69 @@ describeMatrix("middleware method scope", (t, { it, expect }) => {
     expect(seen).toEqual(["head"]);
   });
 });
+
+describeMatrix(
+  "onResponse middleware",
+  (t, { it, expect }) => {
+    it("sees error responses from handlers that throw", async () => {
+      const seen: string[] = [];
+      t.app.use(
+        onResponse((response, event) => {
+          seen.push(`${event.url.pathname} ${response.status}`);
+        }),
+      );
+      t.app.get("/ok", () => "ok");
+      t.app.get("/denied", () => {
+        throw new HTTPError({ status: 401 });
+      });
+      t.app.get("/boom", () => {
+        throw new HTTPError({ status: 500 });
+      });
+
+      for (const path of ["/ok", "/denied", "/boom", "/missing"]) {
+        const res = await t.fetch(path);
+        expect(res.status).toBe(Number(seen.at(-1)?.split(" ")[1]));
+      }
+      expect(seen).toEqual(["/ok 200", "/denied 401", "/boom 500", "/missing 404"]);
+    });
+
+    it("lets the hook replace an error response", async () => {
+      t.app.use(
+        onResponse((response) => {
+          if (response.status === 401) {
+            return new Response("login required", { status: 401 });
+          }
+        }),
+      );
+      t.app.get("/denied", () => {
+        throw new HTTPError({ status: 401 });
+      });
+
+      const res = await t.fetch("/denied");
+      expect(res.status).toBe(401);
+      expect(await res.text()).toBe("login required");
+    });
+
+    it("still runs onError middleware after the hook sees the error", async () => {
+      const seen: number[] = [];
+      t.app.use(onError((error) => new Response(`handled ${error.status}`, { status: 418 })));
+      t.app.use(
+        onResponse((response) => {
+          seen.push(response.status);
+        }),
+      );
+      t.app.get("/denied", () => {
+        throw new HTTPError({ status: 401 });
+      });
+
+      const res = await t.fetch("/denied");
+      expect(res.status).toBe(418);
+      expect(await res.text()).toBe("handled 401");
+      expect(seen).toEqual([401]);
+    });
+  },
+  { allowUnhandledErrors: true },
+);
 
 describeMatrix("onError middleware", (t, { it, expect }) => {
   it("catches unmatched route 404 (#1689)", async () => {
