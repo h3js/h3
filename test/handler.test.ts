@@ -305,6 +305,41 @@ describe("handler.ts", () => {
       expect(callsBeforeAwait).toBe(1);
     });
 
+    it("keeps request methods bound and blocks raw body readers", async () => {
+      const handler = defineValidatedHandler({
+        validate: { body: z.object({ a: z.number() }) },
+        handler: async (event) => {
+          const readError = async (read: () => Promise<unknown>) => {
+            try {
+              await read();
+            } catch (error) {
+              return (error as Error).message;
+            }
+          };
+          const clone = event.req.clone();
+          return {
+            clonedText: await clone.text(),
+            blobError: await readError(() => event.req.blob()),
+            bytesError: await readError(() => event.req.bytes()),
+          };
+        },
+      });
+
+      const response = await handler.fetch(
+        toRequest("/", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: '{"a":1}',
+        }),
+      );
+
+      expect(await response.json()).toEqual({
+        clonedText: '{"a":1}',
+        blobError: "Cannot access .blob on request with JSON validation enabled. Use .json() instead.",
+        bytesError: "Cannot access .bytes on request with JSON validation enabled. Use .json() instead.",
+      });
+    });
+
     it("preserves repeated query values for validation", async () => {
       let validatorInput: unknown;
       const handler = defineValidatedHandler({
