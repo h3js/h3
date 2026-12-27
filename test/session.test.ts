@@ -155,6 +155,66 @@ describeMatrix("session", (t, { it, expect }) => {
     expect(cookies[0]).toContain("Max-Age=0");
   });
 
+  it("starts a new session when updating after clear", async () => {
+    let idCtr = 0;
+    const config: SessionConfig = {
+      name: "h3-clear-update",
+      password: sessionConfig.password,
+      generateId: () => `cu-${++idCtr}`,
+    };
+    t.app.get("/login", async (event) => {
+      const session = await useSession(event, config);
+      await session.update({ user: "alice", admin: true });
+      return { id: session.id, data: session.data };
+    });
+    t.app.get("/switch-user", async (event) => {
+      const session = await useSession(event, config);
+      await session.clear();
+      expect(session.id).toBeUndefined();
+      await session.update({ user: "bob" });
+      return { id: session.id, data: session.data };
+    });
+    t.app.get("/me", async (event) => {
+      const session = await getSession(event, config);
+      return { id: session.id, data: session.data };
+    });
+    const toCookie = (res: Response) => res.headers.getSetCookie()[0].split(";")[0];
+
+    const login = await t.fetch("/login");
+    expect(await login.json()).toEqual({ id: "cu-1", data: { user: "alice", admin: true } });
+
+    const switched = await t.fetch("/switch-user", { headers: { Cookie: toCookie(login) } });
+    expect(await switched.json()).toEqual({ id: "cu-2", data: { user: "bob" } });
+    expect(switched.headers.getSetCookie()).toHaveLength(1);
+
+    const me = await t.fetch("/me", { headers: { Cookie: toCookie(switched) } });
+    expect(await me.json()).toEqual({ id: "cu-2", data: { user: "bob" } });
+  });
+
+  it("does not reload a cleared session from the session header", async () => {
+    const config: SessionConfig = {
+      name: "h3-clear-header",
+      password: sessionConfig.password,
+      cookie: false,
+    };
+    t.app.get("/clear-header", async (event) => {
+      const { id } = await getSession(event, config);
+      await clearSession(event, config);
+      const session = await getSession(event, config);
+      return { before: id, sameId: session.id === id, data: session.data };
+    });
+    const sealed = await seal(
+      { id: "old", createdAt: Date.now(), data: { user: "alice" } },
+      config.password,
+      sealDefaults,
+    );
+
+    const res = await t.fetch("/clear-header", {
+      headers: { "x-h3-clear-header-session": sealed },
+    });
+    expect(await res.json()).toEqual({ before: "old", sameId: false, data: {} });
+  });
+
   it("unseals and reseals legacy sessions sealed with iterations: 1", async () => {
     const legacySealed = await seal(
       { id: "legacy", createdAt: Date.now(), data: { foo: "legacy" } },

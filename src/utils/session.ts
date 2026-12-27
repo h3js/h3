@@ -2,7 +2,7 @@ import { seal, unseal, defaults as sealDefaults } from "./internal/iron-crypto.t
 import { getChunkedCookie, setChunkedCookie, deleteChunkedCookie } from "./cookie.ts";
 import { DEFAULT_SESSION_NAME, DEFAULT_SESSION_COOKIE } from "./internal/session.ts";
 import { EmptyObject } from "./internal/obj.ts";
-import { kGetSession, kLegacySeal, kSessionNew } from "./internal/session.ts";
+import { kClearedSessions, kGetSession, kLegacySeal, kSessionNew } from "./internal/session.ts";
 
 import type { H3Event, HTTPEvent } from "../event.ts";
 import type { CookieSerializeOptions } from "cookie-es";
@@ -11,6 +11,9 @@ import type { H3EventContext } from "../types/context.ts";
 import { getEventContext } from "./event.ts";
 
 type SessionDataT = Record<string, any>;
+
+/** Context with the names of the sessions cleared during the request. */
+type SessionContext = H3EventContext & { [kClearedSessions]?: Set<string> };
 
 export type SessionData<T extends SessionDataT = SessionDataT> = Partial<T>;
 
@@ -154,7 +157,7 @@ export async function getSession<T extends SessionData = SessionData>(
 ): Promise<Session<T>> {
   const sessionName = config.name || DEFAULT_SESSION_NAME;
 
-  const context = getEventContext<H3EventContext>(event);
+  const context = getEventContext<SessionContext>(event);
 
   // Return existing session if available
   if (!context.sessions) {
@@ -176,8 +179,10 @@ export async function getSession<T extends SessionData = SessionData>(
 
   // Try to load session
   let sealedSession: string | undefined;
+  // The request still carries a session that was cleared: start a new one instead
+  const isCleared = context[kClearedSessions]?.has(sessionName);
   // Try header first
-  if (config.sessionHeader !== false) {
+  if (!isCleared && config.sessionHeader !== false) {
     const headerName =
       typeof config.sessionHeader === "string"
         ? config.sessionHeader.toLowerCase()
@@ -189,7 +194,7 @@ export async function getSession<T extends SessionData = SessionData>(
   }
   // Fallback to cookies
   let sessionFromCookie = false;
-  if (!sealedSession) {
+  if (!isCleared && !sealedSession) {
     sealedSession = getChunkedCookie(event, sessionName);
     sessionFromCookie = true;
   }
@@ -392,8 +397,9 @@ export async function unsealSession(
  * Clear the session data for the current request.
  */
 export function clearSession(event: HTTPEvent, config: Partial<SessionConfig>): Promise<void> {
-  const context = getEventContext<H3EventContext>(event);
+  const context = getEventContext<SessionContext>(event);
   const sessionName = config.name || DEFAULT_SESSION_NAME;
+  (context[kClearedSessions] ??= new Set()).add(sessionName);
   if (context.sessions?.[sessionName]) {
     delete context.sessions[sessionName];
   }
