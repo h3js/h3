@@ -267,7 +267,9 @@ export function clearResponseHeaders(event: H3Event, headerNames?: string[]): vo
       event.res.headers.delete(name);
     }
   } else {
-    for (const name of event.res.headers.keys()) {
+    // Copy the names first: deleting while iterating a live `Headers` skips entries
+    const names = [...event.res.headers.keys()];
+    for (const name of names) {
       event.res.headers.delete(name);
     }
   }

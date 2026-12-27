@@ -14,6 +14,7 @@ import {
   html,
   raw,
   writeEarlyHints,
+  clearResponseHeaders,
 } from "../src/index.ts";
 import { describeMatrix } from "./_setup.ts";
 
@@ -1281,6 +1282,23 @@ describeMatrix("utils", (t, { it, describe, expect }) => {
         headers: { "if-none-match": '"a,b"' },
       });
       expect(res.status).toBe(304);
+    });
+  });
+
+  describe("clearResponseHeaders", () => {
+    it("removes every response header when no names are given", async () => {
+      const names = ["x-a", "x-b", "x-c", "x-d"];
+      t.app.get("/", (event) => {
+        for (const name of names) {
+          event.res.headers.set(name, "1");
+        }
+        clearResponseHeaders(event);
+        return "ok";
+      });
+      const res = await t.fetch("/");
+      for (const name of names) {
+        expect(res.headers.get(name), name).toBeNull();
+      }
     });
   });
 });
