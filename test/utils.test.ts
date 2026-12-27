@@ -238,6 +238,22 @@ describeMatrix("utils", (t, { it, describe, expect }) => {
 
       expect(await result.text()).toBe("/test");
     });
+    it("strips the base from the request of a fetch handler", async () => {
+      const server = {
+        prefix: "url:",
+        async fetch(req: Request) {
+          const { pathname, search } = new URL(req.url);
+          return new Response(
+            `${this.prefix}${req.method} ${pathname}${search} ${await req.text()}`,
+          );
+        },
+      };
+      t.app.all("/api/**", withBase("/api", server));
+      const result = await t.fetch("/api/test?foo=bar", { method: "POST", body: "body" });
+      expect(await result.text()).toBe("url:POST /test?foo=bar body");
+
+      expect(await (await t.fetch("/api")).text()).toBe("url:GET / ");
+    });
     it("does nothing when not provided a base", async () => {
       t.app.use(withBase("", (event) => Promise.resolve(event.path)));
       const result = await t.fetch("/api/test");

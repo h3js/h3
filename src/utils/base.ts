@@ -1,12 +1,15 @@
 import type {
   EventHandler,
   EventHandlerRequest,
+  FetchableObject,
   HTTPHandler,
   ResolvedRequest,
 } from "../types/handler.ts";
 import { toEventHandler } from "../handler.ts";
 import { HTTPError } from "../error.ts";
 import { hasEmptySegmentAfterBase, withoutBase, withoutTrailingSlash } from "./internal/path.ts";
+import { requestWithURL } from "./request.ts";
+import type { H3Core } from "../h3.ts";
 
 /**
  * Returns a new event handler that removes the base url of the event before calling the original handler.
@@ -31,6 +34,12 @@ export function withBase<TRequest extends EventHandlerRequest = EventHandlerRequ
     throw new Error("Invalid handler", { cause: input });
   }
 
+  // A `{ fetch }` input only sees the request, so it needs the base stripped from `req.url` too
+  const fetchable =
+    typeof input !== "function" && handler !== (input as H3Core).handler
+      ? (input as FetchableObject)
+      : undefined;
+
   return async function _handlerWithBase(event) {
     const _pathBefore = event.url.pathname || "/";
     if (base !== "/" && hasEmptySegmentAfterBase(_pathBefore, base)) {
@@ -38,7 +47,9 @@ export function withBase<TRequest extends EventHandlerRequest = EventHandlerRequ
     }
     event.url.pathname = withoutBase(event.url.pathname || "/", base);
     try {
-      return await handler(event);
+      return await (fetchable
+        ? fetchable.fetch(requestWithURL(event.req, event.url.href))
+        : handler(event));
     } finally {
       event.url.pathname = _pathBefore;
     }

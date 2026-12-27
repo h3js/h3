@@ -48,6 +48,18 @@ describeMatrix("integrations", (t, { it, expect, describe }) => {
       expect(await res.text()).toBe("Hello Hono!");
     });
 
+    it("can use hono with withBase", async () => {
+      const h3App = new H3().all(
+        "/hono/**",
+        withBase(
+          "/hono",
+          new Hono().get("/test", (c) => c.text("Hello Hono!")),
+        ),
+      );
+      const res = await h3App.request("/hono/test");
+      expect(await res.text()).toBe("Hello Hono!");
+    });
+
     it("can mount h3 in hono", async () => {
       const honoApp = new Hono().all(
         "/h3/*",
