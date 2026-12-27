@@ -47,7 +47,8 @@ export function withBase<TRequest extends EventHandlerRequest = EventHandlerRequ
     }
     event.url.pathname = withoutBase(event.url.pathname || "/", base);
     try {
-      return await (fetchable
+      // On Node.js the request may already have the new URL, as it shares `event.url`
+      return await (fetchable && base !== "/" && event.req.url !== event.url.href
         ? fetchable.fetch(requestWithURL(event.req, event.url.href))
         : handler(event));
     } finally {

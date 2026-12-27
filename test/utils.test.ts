@@ -254,6 +254,22 @@ describeMatrix("utils", (t, { it, describe, expect }) => {
 
       expect(await (await t.fetch("/api")).text()).toBe("url:GET / ");
     });
+    it("passes the original request to a fetch handler when there is no base", async () => {
+      let original: Request | undefined;
+      let received: Request | undefined;
+      const server = {
+        fetch(req: Request) {
+          received = req;
+          return new Response(new URL(req.url).pathname);
+        },
+      };
+      t.app.use((event) => {
+        original = event.req;
+      });
+      t.app.all("/api/**", withBase("", server));
+      expect(await (await t.fetch("/api/test")).text()).toBe("/api/test");
+      expect(received).toBe(original);
+    });
     it("does nothing when not provided a base", async () => {
       t.app.use(withBase("", (event) => Promise.resolve(event.path)));
       const result = await t.fetch("/api/test");
