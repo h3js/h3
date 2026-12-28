@@ -147,7 +147,7 @@ export async function readValidatedBody<
  *
  * const objectSchema = z.object({
  *   name: z.string().min(3).max(20),
- *   age: z.number({ coerce: true }).positive().int(),
+ *   age: z.coerce.number().positive().int(),
  * });
  *
  * app.post("/", async (event) => {
