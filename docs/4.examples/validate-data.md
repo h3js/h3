@@ -40,8 +40,8 @@ const contentSchema = z.object({
   topic: z.string().min(1),
   uuid: z.uuid(),
 });
-// Example with Valibot
-const contentSchema = v.object({
+// Or with Valibot: pass valibotContentSchema instead
+const valibotContentSchema = v.object({
   topic: v.pipe(v.string(), v.nonEmpty()),
   uuid: v.pipe(v.string(), v.uuid()),
 });
@@ -80,15 +80,15 @@ const paginationSchema = z.object({
   size: stringToNumber.optional().default(10),
 });
 
-// Example with Valibot
-const stringToNumber = v.pipe(
+// Or with Valibot: pass valibotPaginationSchema instead
+const valibotStringToNumber = v.pipe(
   v.string(),
   v.regex(/^\d+$/, "Must be a number string"),
   v.transform(Number),
 );
-const paginationSchema = v.object({
-  page: v.optional(stringToNumber, 1),
-  size: v.optional(stringToNumber, 10),
+const valibotPaginationSchema = v.object({
+  page: v.optional(valibotStringToNumber, "1"),
+  size: v.optional(valibotStringToNumber, "10"),
 });
 
 app.use(async (event) => {
@@ -119,11 +119,11 @@ import * as v from "valibot";
 // Example with Zod
 const userSchema = z.object({
   name: z.string().min(3).max(20),
-  age: z.number({ coerce: true }).positive().int(),
+  age: z.coerce.number().positive().int(),
 });
 
-// Example with Valibot
-const userSchema = v.object({
+// Or with Valibot: pass valibotUserSchema instead
+const valibotUserSchema = v.object({
   name: v.pipe(v.string(), v.minLength(3), v.maxLength(20)),
   age: v.pipe(v.number(), v.integer(), v.minValue(0)),
 });
