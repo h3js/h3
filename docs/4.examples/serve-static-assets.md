@@ -68,7 +68,7 @@ serve(app);
 
 The `getContents` reads the file and returns its contents, pretty simple. The `getMeta` uses `fs.stat` to get the file metadata. If the file does not exist or is not a file, it returns `undefined`. Otherwise, it returns the file size and the last modification time.
 
-The file size and last modification time are used to create an etag to send a `304 Not Modified` response if the file has not been modified since the last request. This is useful to avoid sending the same file multiple times if it has not changed.
+The `size` field sets the `Content-Length` header, and `mtime` is sent as `Last-Modified` so H3 can answer `If-Modified-Since` requests with `304 Not Modified` when the file has not changed. `serveStatic` does not generate an `ETag` automatically — return an `etag` field from `getMeta` if you also want `ETag` and `If-None-Match` handling.
 
 > [!TIP]
 > The `id` is the full request path. To serve the directory under a prefix such as `/public`, wrap the handler with `withBase` so the prefix is removed first:
