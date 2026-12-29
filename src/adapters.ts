@@ -83,9 +83,23 @@ function callNodeHandler(
 ) {
   const isMiddleware = handler.length > 2;
   return new Promise((resolve, reject) => {
-    const onResEnd = () => resolve(kHandled);
-    const onResError = (error: Error) => reject(error);
+    // Drop shared `res` listeners once this layer settles so stacked layers do not pile up.
+    const cleanup = () => {
+      res.removeListener("close", onResEnd);
+      res.removeListener("finish", onResEnd);
+      res.removeListener("error", onResError);
+      res.removeListener("pipe", onResPipe);
+    };
+    const onResEnd = () => {
+      cleanup();
+      resolve(kHandled);
+    };
+    const onResError = (error: Error) => {
+      cleanup();
+      reject(error);
+    };
     const onResPipe = (stream: any) => {
+      cleanup();
       resolve(
         new Promise((resolve, reject) => {
           // The response can end before the source does (client disconnect). `pipe` only
@@ -143,25 +157,32 @@ function callNodeHandler(
       if (isMiddleware) {
         Promise.resolve(
           handler(req, res, (error) => {
-            // The middleware hands `res` over to the next handler: drop its listeners, or
-            // every layer leaves its own on the shared response (MaxListenersExceededWarning)
-            res.removeListener("close", onResEnd);
-            res.removeListener("finish", onResEnd);
-            res.removeListener("error", onResError);
-            res.removeListener("pipe", onResPipe);
+            cleanup();
             if (error) {
               reject(new HTTPError({ cause: error, unhandled: true }));
             } else {
               resolve(void 0);
             }
           }),
-        ).catch((error) => reject(new HTTPError({ cause: error, unhandled: true })));
+        ).catch((error) => {
+          cleanup();
+          reject(new HTTPError({ cause: error, unhandled: true }));
+        });
       } else {
-        return Promise.resolve((handler as NodeHandler)(req, res))
-          .then(() => resolve(kHandled))
-          .catch((error) => reject(new HTTPError({ cause: error, unhandled: true })));
+        Promise.resolve((handler as NodeHandler)(req, res))
+          .then(() => {
+            if (res.writableEnded || res.writableFinished || res.closed || res.destroyed) {
+              cleanup();
+              resolve(kHandled);
+            }
+          })
+          .catch((error) => {
+            cleanup();
+            reject(new HTTPError({ cause: error, unhandled: true }));
+          });
       }
     } catch (error: unknown) {
+      cleanup();
       reject(new HTTPError({ cause: error, unhandled: true }));
     }
   });

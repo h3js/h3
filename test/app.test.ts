@@ -526,6 +526,27 @@ describeMatrix("app", (t, { it, expect, describe }) => {
     },
   );
 
+  it.skipIf(t.target !== "node")(
+    "fromNodeHandler waits when a 2-arg handler ends the response asynchronously in a callback",
+    async () => {
+      t.app.get(
+        "/delayed",
+        fromNodeHandler((_req, res) => {
+          setTimeout(() => {
+            res.statusCode = 201;
+            res.setHeader("x-delayed", "1");
+            res.end("hello from callback");
+          }, 15);
+        }),
+      );
+
+      const res = await t.fetch("/delayed");
+      expect(res.status).toBe(201);
+      expect(res.headers.get("x-delayed")).toBe("1");
+      expect(await res.text()).toBe("hello from callback");
+    },
+  );
+
   it("set headers via event.res + Response (mutable)", async () => {
     t.app.use((event) => {
       event.res.headers.set("x-from-event", "1");
