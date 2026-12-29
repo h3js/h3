@@ -1,11 +1,14 @@
 import type {
   EventHandler,
   EventHandlerRequest,
+  FetchableObject,
   HTTPHandler,
   ResolvedRequest,
 } from "../types/handler.ts";
+import type { H3Core } from "../h3.ts";
 import { toEventHandler } from "../handler.ts";
 import { HTTPError } from "../error.ts";
+import { requestWithBaseURL } from "./request.ts";
 import { hasEmptySegmentAfterBase, withoutBase, withoutTrailingSlash } from "./internal/path.ts";
 
 /**
@@ -26,8 +29,20 @@ export function withBase<TRequest extends EventHandlerRequest = EventHandlerRequ
 ): EventHandler<ResolvedRequest<TRequest>> {
   base = withoutTrailingSlash(base);
 
-  const handler = toEventHandler(input);
-  if (!handler) {
+  // Plain `{ fetch }` handlers only receive `req`, so `event.url` mutation alone won't strip `base`.
+  const fetchable =
+    typeof input === "object" &&
+    input !== null &&
+    !(
+      typeof (input as H3Core).handler === "function" &&
+      ((input as H3Core).constructor as Partial<Pick<typeof H3Core, "~h3">> | undefined)?.["~h3"]
+    ) &&
+    typeof (input as FetchableObject).fetch === "function"
+      ? (input as FetchableObject)
+      : undefined;
+
+  const handler = fetchable ? undefined : toEventHandler(input);
+  if (!fetchable && !handler) {
     throw new Error("Invalid handler", { cause: input });
   }
 
@@ -36,9 +51,14 @@ export function withBase<TRequest extends EventHandlerRequest = EventHandlerRequ
     if (base !== "/" && hasEmptySegmentAfterBase(_pathBefore, base)) {
       throw new HTTPError({ status: 404 });
     }
+    if (fetchable) {
+      return fetchable.fetch(
+        base === "/" ? event.req : requestWithBaseURL(event.req, base, { url: event.url }),
+      );
+    }
     event.url.pathname = withoutBase(event.url.pathname || "/", base);
     try {
-      return await handler(event);
+      return await handler!(event);
     } finally {
       event.url.pathname = _pathBefore;
     }

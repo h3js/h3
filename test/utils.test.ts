@@ -1,5 +1,6 @@
 import { beforeEach, vi } from "vitest";
 import {
+  H3,
   redirect,
   redirectBack,
   withBase,
@@ -253,6 +254,53 @@ describeMatrix("utils", (t, { it, describe, expect }) => {
 
       expect(result.status).toBe(404);
       expect(seen).toEqual([]);
+    });
+    it("strips base for fetchable handlers", async () => {
+      const handler = {
+        prefix: "stripped:",
+        fetch(req: Request) {
+          const url = new URL(req.url);
+          return new Response(`${this.prefix}${url.pathname}${url.search}`);
+        },
+      };
+      t.app.use(withBase("/api/", handler));
+
+      expect(await (await t.fetch("/api/test?q=1")).text()).toBe("stripped:/test?q=1");
+      expect(await (await t.fetch("/api")).text()).toBe("stripped:/");
+      expect(await (await t.fetch("/api/api/nested")).text()).toBe("stripped:/api/nested");
+      expect(await (await t.fetch("/other/path")).text()).toBe("stripped:/other/path");
+    });
+    it("rejects an empty segment after base for fetchable handlers", async () => {
+      const seen: string[] = [];
+      t.app.use(
+        withBase("/api", {
+          fetch(req: Request) {
+            seen.push(new URL(req.url).pathname);
+            return new Response("reached");
+          },
+        }),
+      );
+      const result = await t.fetch("/api//evil.com");
+
+      expect(result.status).toBe(404);
+      expect(seen).toEqual([]);
+    });
+    it("does nothing when not provided a base for fetchable handlers", async () => {
+      t.app.use(
+        withBase("", {
+          fetch: (req: Request) => new Response(new URL(req.url).pathname),
+        }),
+      );
+      const result = await t.fetch("/api/test");
+
+      expect(await result.text()).toBe("/api/test");
+    });
+    it("strips base for H3 instances", async () => {
+      const subApp = new H3().get("/test", (event) => event.path);
+      t.app.use(withBase("/api", subApp));
+      const result = await t.fetch("/api/test");
+
+      expect(await result.text()).toBe("/test");
     });
   });
 
