@@ -99,11 +99,11 @@ export function defineWebSocketHandler(
     // Async hook factories must be awaited before `crossws` is attached,
     // otherwise the response ends up carrying an unresolved Promise instead
     // of the hooks object. Sync hooks stay on the sync path (no wrapping).
-    if (crossws instanceof Promise) {
-      return crossws.then((resolved) => toUpgradeResponse(event, resolved));
+    if (typeof (crossws as Promise<Partial<WebSocketHooks>>)?.then === "function") {
+      return Promise.resolve(crossws).then((resolved) => toUpgradeResponse(event, resolved));
     }
 
-    return toUpgradeResponse(event, crossws);
+    return toUpgradeResponse(event, crossws as Partial<WebSocketHooks>);
   });
 }
 

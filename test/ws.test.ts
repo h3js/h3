@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { runInNewContext } from "node:vm";
 import { H3, defineWebSocket, defineWebSocketHandler } from "../src/index.ts";
 import { routeRules } from "../src/rules/middleware.ts";
 import type { ServerRequest } from "srvx";
@@ -13,6 +14,13 @@ describe("defineWebSocket", () => {
 });
 
 describe("defineWebSocketHandler", () => {
+  it("awaits a hooks factory returning a promise from another realm", async () => {
+    const factory = () =>
+      runInNewContext("Promise.resolve(hooks)", { hooks }) as Promise<typeof hooks>;
+    const res = await defineWebSocketHandler(factory)({} as any);
+    expect(res.crossws).toBe(hooks);
+  });
+
   it("should attach the provided hooks", () => {
     const wsHandler = defineWebSocketHandler(hooks);
     const res = wsHandler({} as any);
