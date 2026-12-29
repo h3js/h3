@@ -68,7 +68,7 @@ serve(app);
 
 The `getContents` reads the file and returns its contents, pretty simple. The `getMeta` uses `fs.stat` to get the file metadata. If the file does not exist or is not a file, it returns `undefined`. Otherwise, it returns the file size and the last modification time.
 
-The last modification time is sent as the `Last-Modified` header and can be used to return a `304 Not Modified` response to an `If-Modified-Since` request. To use ETag-based validation, return an `etag` value from `getMeta`. H3 then sends the `ETag` header and can return a `304 Not Modified` response to a matching `If-None-Match` request. H3 does not generate an ETag from the file size and modification time.
+When `mtime` is nonzero, the last modification time is sent as the `Last-Modified` header and can be used to return a `304 Not Modified` response to an `If-Modified-Since` request. To use ETag-based validation, return an `etag` value from `getMeta`. H3 then sends the `ETag` header and can return a `304 Not Modified` response to a matching `If-None-Match` request. H3 does not generate an ETag from the file size and modification time.
 
 > [!TIP]
 > The `id` is the full request path. To serve the directory under a prefix such as `/public`, wrap the handler with `withBase` so the prefix is removed first:
