@@ -206,6 +206,40 @@ describeMatrix("proxy", (t, { it, expect, describe }) => {
         });
       });
 
+      it("fetchWithEvent does not forward a content-length describing another body", async () => {
+        t.app.all("/debug", async (event) => ({
+          contentLength: event.req.headers.get("content-length"),
+          body: await event.req.text(),
+        }));
+        t.app.post("/no-body", (event) => fetchWithEvent(event, "/debug"));
+        t.app.post("/new-body", (event) =>
+          fetchWithEvent(event, "/debug", { method: "POST", body: "a new and longer body" }),
+        );
+        t.app.post("/same-body", (event) =>
+          fetchWithEvent(event, "/debug", { method: "POST", body: event.req.body }),
+        );
+        t.app.post("/explicit", (event) =>
+          fetchWithEvent(event, "/debug", {
+            method: "POST",
+            body: "abc",
+            headers: { "content-length": "3" },
+          }),
+        );
+
+        const post = (path: string) =>
+          t
+            .fetch(path, { method: "POST", body: "hello", headers: { "content-length": "5" } })
+            .then((r) => r.json());
+
+        expect(await post("/no-body")).toEqual({ contentLength: null, body: "" });
+        expect(await post("/new-body")).toEqual({
+          contentLength: null,
+          body: "a new and longer body",
+        });
+        expect(await post("/same-body")).toEqual({ contentLength: "5", body: "hello" });
+        expect(await post("/explicit")).toEqual({ contentLength: "3", body: "abc" });
+      });
+
       // A leading separator run is an *authority* to the URL parser, so an
       // "internal" (`/`-prefixed) target must not be resolvable to a foreign
       // origin. `\` counts as a separator for special schemes too, and the
