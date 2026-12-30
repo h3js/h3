@@ -23,10 +23,18 @@ export interface CompileRouteRulesOptions {
   /**
    * Pre-merge each pattern's subsumption chain at compile time (exact, but
    * requires a **chain-clean** rule set). Unlike the runtime matcher, the
-   * compiler is fail-safe: a non-chain-clean set emits a `console.warn` and
-   * falls back to plain compilation instead of throwing.
+   * compiler is fail-safe: a non-chain-clean set emits a warning (via
+   * {@link onWarn}, defaulting to `console.warn`) and falls back to plain
+   * compilation instead of throwing.
    */
   preMerge?: boolean;
+  /**
+   * Warning handler for non-fatal compiler fallbacks (such as `preMerge`
+   * falling back to plain compilation on a non-chain-clean rule set).
+   * Pass `false` to silence warnings.
+   * @default console.warn
+   */
+  onWarn?: ((message: string) => void) | false;
 }
 
 /**

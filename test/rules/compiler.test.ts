@@ -632,6 +632,44 @@ describe("fail-safe preMerge", () => {
       warn.mockRestore();
     }
   });
+
+  it("supports silencing preMerge fallback warnings with onWarn: false", () => {
+    const headers = { headers: { "x-content-type-options": "nosniff" } };
+    const overlapping = { "/assets/**": headers, "/**.md": headers };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const silentMod = compileRouteRules(overlapping, { preMerge: true, onWarn: false });
+      const plainMod = compileRouteRules(overlapping, { preMerge: false });
+      expect(warn).not.toHaveBeenCalled();
+      expect(silentMod.code).toBe(plainMod.code);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("routes preMerge fallback warnings to a custom onWarn callback", () => {
+    const rules = normalizeRouteRules(NON_CHAIN_CLEAN);
+    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warnings: string[] = [];
+    try {
+      compileRouteRules(rules, { preMerge: true, onWarn: (msg) => warnings.push(msg) });
+      compileFindRouteRules(rules, { preMerge: true, onWarn: (msg) => warnings.push(msg) });
+      compileHandlersImport(rules, { preMerge: true, onWarn: (msg) => warnings.push(msg) });
+      expect(consoleWarn).not.toHaveBeenCalled();
+      expect(warnings).toHaveLength(3);
+      for (const message of warnings) {
+        expect(message).toMatch(/preMerge.*falling back/s);
+      }
+    } finally {
+      consoleWarn.mockRestore();
+    }
+  });
+
+  it("does not invoke onWarn when preMerge succeeds", () => {
+    const onWarn = vi.fn();
+    compileRouteRules({ "/api/**": { cors: true } }, { preMerge: true, onWarn });
+    expect(onWarn).not.toHaveBeenCalled();
+  });
 });
 
 describe("compile-time validation", () => {
