@@ -37,3 +37,9 @@ compileRouteRules({ "/api/**": { swr: 60, cors: true } });
 compileRouteRules(normalizeRouteRules({ "/api/**": { swr: 60 } }));
 compileFindRouteRules(normalizeRouteRules({ "/old/**": { redirect: "/new/**" } }));
 compileHandlersImport(normalizeRouteRules({ "/api/**": { cors: true } }));
+
+// `onWarn` accepts a callback or `false`.
+compileRouteRules({ "/api/**": { cors: true } }, { preMerge: true, onWarn: false });
+compileRouteRules({ "/api/**": { cors: true } }, { preMerge: true, onWarn: (_msg: string) => {} });
+compileFindRouteRules({ "/api/**": { cors: true } }, { preMerge: true, onWarn: false });
+compileHandlersImport({ "/api/**": { cors: true } }, { preMerge: true, onWarn: false });

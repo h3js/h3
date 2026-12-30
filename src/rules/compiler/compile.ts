@@ -136,9 +136,12 @@ function resolveCompileCtx(
       ctx.router = createRulesRouter(rules, {}, opts.baseURL, true);
       ctx.preMerge = true;
     } catch (error) {
-      console.warn(
-        `[h3] rules: compiler: preMerge could not be applied — falling back to plain compilation.\n  ${(error as Error).message}`,
-      );
+      if (opts.onWarn !== false) {
+        const warn = opts.onWarn ?? console.warn;
+        warn(
+          `[h3] rules: compiler: preMerge could not be applied — falling back to plain compilation.\n  ${(error as Error).message}`,
+        );
+      }
     }
   }
   return ctx;
