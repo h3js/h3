@@ -569,10 +569,15 @@ export async function fetchWithEvent(
     }
     return fetch(url, init);
   }
+  const headers = getProxyRequestHeaders(event, { host: true });
+  // The incoming `content-length` only describes the incoming body.
+  if (!(init?.body instanceof ReadableStream) || init.body !== event.req.body) {
+    delete headers["content-length"];
+  }
   return event.app!.fetch(
     createSubRequest(event, url, {
       ...init,
-      headers: mergeHeaders(getProxyRequestHeaders(event, { host: true }), init?.headers),
+      headers: mergeHeaders(headers, init?.headers),
     }),
   );
 }
