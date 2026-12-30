@@ -94,6 +94,20 @@ describeMatrix("app", (t, { it, expect, describe }) => {
     expect(await res.text()).toBe("<h1>Hello World</h1>");
   });
 
+  it("escapes the characters RFC 5987 excludes from a filename", async () => {
+    t.app.use(
+      () =>
+        new File(["x"], "o'brien (final)*.txt", {
+          type: "text/plain",
+        }),
+    );
+    const res = await t.fetch("/");
+
+    expect(res.headers.get("content-disposition")).toBe(
+      "filename=\"o%27brien%20%28final%29%2A.txt\"; filename*=UTF-8''o%27brien%20%28final%29%2A.txt",
+    );
+  });
+
   it("can return File directly", async () => {
     t.app.use(
       () =>

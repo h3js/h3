@@ -337,11 +337,19 @@ function prepareResponseBody(
     });
 
     // File
-    let filename = (val as File).name;
+    const filename = (val as File).name;
     if (filename) {
-      filename = encodeURIComponent(filename);
+      // RFC 5987 attr-char leaves out four characters that encodeURIComponent
+      // keeps, and the apostrophe also delimits the UTF-8'' prefix.
+      const encodedFilename = encodeURIComponent(filename).replace(
+        /['()*]/g,
+        (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+      );
       // Omit the disposition type ("inline" or "attachment") and let the client (browser) decide.
-      headers.set("content-disposition", `filename="${filename}"; filename*=UTF-8''${filename}`);
+      headers.set(
+        "content-disposition",
+        `filename="${encodedFilename}"; filename*=UTF-8''${encodedFilename}`,
+      );
     }
 
     return { body: val.stream(), headers };
