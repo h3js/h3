@@ -130,7 +130,14 @@ export { appendAcceptQuery, requireContentType } from "./utils/query.ts";
 
 // Middleware
 
-export { onError, onRequest, onResponse, bodyLimit } from "./utils/middleware.ts";
+export {
+  type MethodNotAllowedHandler,
+  onError,
+  onRequest,
+  onResponse,
+  bodyLimit,
+  methodNotAllowed,
+} from "./utils/middleware.ts";
 
 // Proxy
 
