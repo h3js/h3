@@ -339,7 +339,10 @@ function prepareResponseBody(
     // File
     let filename = (val as File).name;
     if (filename) {
-      filename = encodeURIComponent(filename);
+      filename = encodeURIComponent(filename).replace(
+        /['()*]/g,
+        (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+      );
       // Omit the disposition type ("inline" or "attachment") and let the client (browser) decide.
       headers.set("content-disposition", `filename="${filename}"; filename*=UTF-8''${filename}`);
     }

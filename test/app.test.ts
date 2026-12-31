@@ -110,6 +110,20 @@ describeMatrix("app", (t, { it, expect, describe }) => {
     expect(await res.text()).toBe("<h1>Hello World</h1>");
   });
 
+  it("escapes RFC 5987 special characters in File Content-Disposition", async () => {
+    t.app.use(
+      () =>
+        new File(["data"], "a'b(c)d*e.txt", {
+          type: "text/plain",
+        }),
+    );
+    const res = await t.fetch("/");
+
+    expect(res.headers.get("Content-Disposition")).toBe(
+      "filename=\"a%27b%28c%29d%2Ae.txt\"; filename*=UTF-8''a%27b%28c%29d%2Ae.txt",
+    );
+  });
+
   it("can return Buffer directly", async () => {
     t.app.use(() => Buffer.from("<h1>Hello world!</h1>", "utf8"));
     const res = await t.fetch("/");
