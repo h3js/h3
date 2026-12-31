@@ -94,6 +94,7 @@ describe("h3 package", () => {
         "isPreflightRequest",
         "iterable",
         "lazyEventHandler",
+        "methodNotAllowed",
         "mockEvent",
         "noContent",
         "normalizeRoute",

@@ -5,6 +5,12 @@ import type { MaybePromise } from "../types/_utils.ts";
 import type { H3Event } from "../event.ts";
 import type { Middleware } from "../types/handler.ts";
 import { assertBodySize } from "./body.ts";
+import {
+  handleMethodNotAllowed,
+  type MethodNotAllowedHandler,
+} from "./internal/method-not-allowed.ts";
+
+export type { MethodNotAllowedHandler } from "./internal/method-not-allowed.ts";
 
 /**
  * Define a middleware that runs on each request.
@@ -86,5 +92,53 @@ export function bodyLimit(limit: number): Middleware {
   return (event, next) => {
     assertBodySize(event, limit);
     return next();
+  };
+}
+
+/**
+ * Define a middleware that responds with `405 Method Not Allowed` (and an `Allow`
+ * header) when the request path matches a route registered for another HTTP method.
+ *
+ * Absent paths, middleware responses, and handler-generated `404` responses are
+ * left untouched. Register after {@link onError} if you want `onError()`
+ * middleware to intercept the `405` {@link HTTPError}.
+ *
+ * @example
+ * ```ts
+ * import { H3, methodNotAllowed } from "h3";
+ *
+ * const app = new H3();
+ * app.use(methodNotAllowed());
+ * app.get("/users/:id", () => "user");
+ * // POST /users/1 -> 405 Method Not Allowed (Allow: GET, HEAD)
+ * ```
+ *
+ * @example
+ * ```ts
+ * app.use(
+ *   "/api/**",
+ *   methodNotAllowed((event, allowed) =>
+ *     new Response("Method Not Allowed", {
+ *       status: 405,
+ *       headers: { Allow: allowed.join(", ") },
+ *     }),
+ *   ),
+ * );
+ * ```
+ */
+export function methodNotAllowed(handler?: MethodNotAllowedHandler): Middleware {
+  return function _methodNotAllowedMiddleware(event, next) {
+    const res = next();
+    if (res === kNotFound && event[kNotFound]) {
+      return handleMethodNotAllowed(event, handler);
+    }
+    if (typeof (res as PromiseLike<unknown>)?.then === "function") {
+      return (res as PromiseLike<unknown>).then((resolved) =>
+        resolved === kNotFound && event[kNotFound]
+          ? handleMethodNotAllowed(event, handler)
+          : resolved,
+      );
+    }
+    return res;
   };
 }

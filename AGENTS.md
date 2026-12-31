@@ -83,7 +83,7 @@ src/
 │   ├── event-stream.ts   # createEventStream (SSE)
 │   ├── static.ts         # serveStatic
 │   ├── cache.ts          # handleCacheHeaders, withCacheIsolation
-│   ├── middleware.ts      # onRequest, onResponse, onError, bodyLimit
+│   ├── middleware.ts      # onRequest, onResponse, onError, bodyLimit, methodNotAllowed
 │   ├── route.ts          # defineRoute
 │   ├── base.ts           # withBase
 │   └── internal/         # Internal helpers (not exported)
