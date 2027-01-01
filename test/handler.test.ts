@@ -292,6 +292,23 @@ describe("handler.ts", () => {
       await expect(handler(new H3Event(toRequest("/?id=raw")))).resolves.toBe("updated");
     });
 
+    it("removes query params and headers the schema outputs as undefined", async () => {
+      const emptyToUndefined = z.preprocess((v) => v || undefined, z.string().optional());
+      const handler = defineValidatedHandler({
+        validate: {
+          query: z.object({ q: emptyToUndefined, page: z.string() }),
+          headers: z.object({ "x-tenant": emptyToUndefined }),
+        },
+        handler: (event) => ({
+          search: event.url.search,
+          tenant: event.req.headers.get("x-tenant"),
+        }),
+      });
+
+      const res = await handler.fetch(toRequest("/?q=&page=1", { headers: { "x-tenant": "" } }));
+      expect(await res.json()).toEqual({ search: "?page=1", tenant: null });
+    });
+
     it("reports synchronous issues inline and rejects direct calls", async () => {
       const onError = vi.fn(() => ({ status: 422 }));
       const handler = defineValidatedHandler({
