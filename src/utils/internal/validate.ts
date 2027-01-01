@@ -94,7 +94,11 @@ export function validateHeaders(
 ): void | Promise<void> {
   return validateSource("headers", Object.fromEntries(req.headers), schema, onError, (headers) => {
     for (const [key, value] of Object.entries(headers)) {
-      req.headers.set(key, value);
+      if (value === undefined) {
+        req.headers.delete(key);
+      } else {
+        req.headers.set(key, value);
+      }
     }
   });
 }
@@ -169,7 +173,9 @@ export function validateQuery(
 
   return validateSource("query", query, schema, onError, (validatedQuery) => {
     for (const [key, value] of Object.entries(validatedQuery)) {
-      if (Array.isArray(value)) {
+      if (value === undefined) {
+        url.searchParams.delete(key);
+      } else if (Array.isArray(value)) {
         url.searchParams.delete(key);
         for (const item of value) {
           url.searchParams.append(key, String(item));
